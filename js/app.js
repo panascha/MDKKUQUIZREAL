@@ -54,24 +54,85 @@ window.updateSubjectUI = function (subjectParam) {
     }
 };
 
-window.getAllSubjectsList = async function () {
-    let allSubjects = await window.getCacheDB('all_subjects_list_v2');
-    if (!allSubjects) {
-        const resAllStruct = await window.fetchStructure('');
-        if (resAllStruct && resAllStruct.subjects) {
-            const uniqueSubjs = [];
-            const seen = new Set();
-            resAllStruct.subjects.forEach(s => {
-                if (s.subjectId && !seen.has(s.subjectId)) {
-                    seen.add(s.subjectId);
-                    uniqueSubjs.push({ id: s.subjectId, name: s.subjectName, year: s.year });
-                }
-            });
-            allSubjects = uniqueSubjs;
-            await window.setCacheDB('all_subjects_list_v2', allSubjects);
+// รายชื่อวิชาไม่ซ้ำ (รูปเดียวกับ all_subjects_list_v2)
+window.uniqueSubjectsFrom = function (subjects) {
+    const uniqueSubjs = [];
+    const seen = new Set();
+    (subjects || []).forEach(s => {
+        if (s.subjectId && !seen.has(s.subjectId)) {
+            seen.add(s.subjectId);
+            uniqueSubjs.push({ id: s.subjectId, name: s.subjectName, year: s.year });
         }
+    });
+    return uniqueSubjs;
+};
+
+// เดิม list นี้แคชครั้งเดียวไม่เคยรีเฟรช ⇒ วิชาใหม่ไม่โผล่จนกว่าจะล้าง cache
+// B4: เทียบ data_version().structure (content hash, 013) กับ sb_struct_sig — ต่างเมื่อไรค่อยดึงใหม่
+// มี cache ⇒ คืนทันที (initApp รอ populateSubjectSelector ก่อน finishLoading — ห้ามรอเน็ต; sbRequest ไม่มี timeout)
+//   แล้วเช็ค sig เบื้องหลัง: ต่าง ⇒ ดึงใหม่ เก็บ list → เก็บ sig → populateSubjectSelector อีกรอบ
+// ไม่มี key (ก่อน apply 013) / Supabase ล้ม / ดึงใหม่ล้ม ⇒ cache เดิม ; เก็บ sig หลังดึงสำเร็จเท่านั้น
+window.getAllSubjectsList = async function () {
+    const cached = await window.getCacheDB('all_subjects_list_v2');
+    if (cached) {
+        if (window.USE_SUPABASE_STRUCTURE && !window._subjSigCheck) {
+            window._subjSigCheck = window._refreshSubjectsIfSigChanged()
+                .finally(function () { window._subjSigCheck = null; });
+        }
+        return cached;
     }
-    return allSubjects || null;
+    const resAllStruct = await window.fetchStructure('');
+    if (resAllStruct && resAllStruct.subjects) {
+        const allSubjects = window.uniqueSubjectsFrom(resAllStruct.subjects);
+        await window.setCacheDB('all_subjects_list_v2', allSubjects);
+        return allSubjects;
+    }
+    return null;
+};
+
+window._refreshSubjectsIfSigChanged = async function () {
+    try {
+        const dv = await window.fetchSupabaseDataVersion();
+        const sig = dv && dv.structure;
+        if (!sig || sig === await window.getCacheDB('sb_struct_sig')) return false;
+        const resAllStruct = await window.fetchStructure('');
+        if (!resAllStruct || !resAllStruct.subjects) return false;
+        await window.setCacheDB('all_subjects_list_v2', window.uniqueSubjectsFrom(resAllStruct.subjects));
+        await window.setCacheDB('sb_struct_sig', sig);
+        // re-entry ปลอดภัย: _subjSigCheck ยังไม่ว่าง ⇒ getAllSubjectsList ไม่เริ่มเช็คซ้อน
+        await window.populateSubjectSelector(new URLSearchParams(window.location.search).get('subject') || '');
+        return true;
+    } catch (err) {
+        console.warn('[Struct] subjects sig check failed, keeping cache:', err);
+        return false;
+    }
+};
+
+// B4 poll: structure เปลี่ยน (013) ⇒ รีเฟรช list วิชาทั้งหมด + structure ของวิชานี้ แล้ว re-render
+// กำลังทำข้อสอบ (isUserBusy) ⇒ ไม่เก็บ sig ปล่อย poll รอบหน้าลองใหม่ ; renderAccordionUI จำหมวดที่ติ๊กไว้เอง
+window.syncStructureSig = async function (dv, subjectParam, cacheKey) {
+    var sig = dv && dv.structure;
+    if (!sig || window.isUserBusy()) return;
+    if (sig === await window.getCacheDB('sb_struct_sig')) return;
+
+    var full = await window.fetchStructure('');
+    if (!full || !full.subjects) return;
+    var scoped = subjectParam ? await window.fetchStructure(subjectParam) : full;
+    if (!scoped || !scoped.subjects) return;
+
+    await window.setCacheDB('all_subjects_list_v2', window.uniqueSubjectsFrom(full.subjects));
+    var existingCache = await window.getCacheDB(cacheKey);
+    if (existingCache) {
+        existingCache.structure = scoped;
+        await window.setCacheDB(cacheKey, existingCache);
+    }
+    await window.setCacheDB('sb_struct_sig', sig);
+
+    window.APP.globalStructure = scoped;
+    window.renderAccordionUI(scoped);
+    window.renderAnnouncementsUI(scoped.announcements || []);
+    await window.populateSubjectSelector(subjectParam);
+    console.log('[Sync] Structure changed (sig) — subjects/categories/announcements refreshed');
 };
 
 // ── ความถี่การเลือกวิชา (ดันวิชาที่ใช้บ่อยขึ้นบนสุด) ──────────────────────────
@@ -423,8 +484,13 @@ window.runIncrementalSync = async function () {
         var changed;
         if (window.USE_SUPABASE_QUESTIONS) {
             // poll ไม่แตะ GAS: data_version (RPC เล็ก) → มีอะไรใหม่ค่อยดึง v_questions_delta
-            // ⚠️ data_version ติดตามเฉพาะข้อสอบ — หมวด/ประกาศที่แก้จะมาตอนเปิดแอปครั้งถัดไป (_syncInBackground)
+            // หมวด/วิชา/ประกาศ: data_version().structure (013) → syncStructureSig ; ล้ม = ไม่กระทบ delta ข้อสอบ
             var delta = await window.fetchSupabaseQuestionDelta(subjectParam);
+            try {
+                await window.syncStructureSig(window._lastDataVersion, subjectParam, cacheKey);
+            } catch (structErr) {
+                console.warn('[Sync] Structure sig refresh failed, retry next poll:', structErr);
+            }
             if (!delta) {
                 console.log('[Sync] No changes (Supabase cursor match)');
                 return;
@@ -807,7 +873,7 @@ window._syncInBackground = function (subjectParam, localVer, verKey, cacheKey, s
     (async function () {
         try {
             if (window.USE_SUPABASE_QUESTIONS) {
-                // ไม่แตะ GAS: หมวด/ประกาศไม่อยู่ใน data_version → รีเฟรชจาก Supabase ทุกครั้งที่เปิดแอป (view เล็ก)
+                // ไม่แตะ GAS: รีเฟรช structure ของวิชานี้จาก Supabase ทุกครั้งที่เปิดแอป (view เล็ก) — poll ใช้ sig ของ 013 แทน
                 // แล้วดึง delta ข้อสอบผ่านเส้นทางเดียวกับ poll ; ล้มที่ไหน = เก็บ cache เดิม poll รอบหน้าลองใหม่
                 try {
                     const structRes = await window.fetchStructure(subjectParam);

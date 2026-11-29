@@ -313,6 +313,7 @@ window.fetchSupabaseDataVersion = function () {
 // caller ต้องเขียน cursor เองหลัง merge สำเร็จ — merge ล้ม = poll รอบหน้าดึงช่วงเดิมซ้ำ (merge ซ้ำได้ไม่เสียหาย)
 window.fetchSupabaseQuestionDelta = async function (subjectParam) {
     var dv = await window.fetchSupabaseDataVersion();
+    window._lastDataVersion = dv;   // runIncrementalSync อ่าน dv.structure (013) ต่อ — ต้องเก็บก่อน early-return ข้างล่าง
     if (!dv || !dv.questions) return null;
 
     var cursor = await window.getCacheDB('sb_cursor_' + subjectParam);
