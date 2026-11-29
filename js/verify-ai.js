@@ -74,7 +74,7 @@ window._aivMemoKey = function (qid) {
 
 window.openAiVerifyPicker = async function () {
     const $box = $('#ai-verify-panel .aiv-picker');
-    if ($box.is(':visible')) { $box.hide(); return; }
+    if (window._aiVerifyBusy || $box.is(':visible')) { $box.hide(); return; }
     $box.html('<div class="aiv-status"><i class="fas fa-spinner fa-spin"></i> โหลดรายชื่อโมเดล…</div>').show();
     try {
         if (!window._aivOptions) {
@@ -87,9 +87,12 @@ window.openAiVerifyPicker = async function () {
         $box.html('<div class="aiv-status aiv-err">โหลดรายชื่อโมเดลไม่สำเร็จ ใช้ค่าเริ่มต้นไปก่อน</div>');
         return;
     }
+    if (window._aiVerifyBusy) { $box.hide(); return; }
     const o = window._aivOptions, cur = window._aivGetPicks() || o.defaults, esc = window._aivEsc;
+    const hints = o.hints || {}; // listModels.verify.student.hints = {modelId: 'บทบาทสั้นๆ'} (backend เป็นแหล่งเดียว)
     const sel = (key, label, list, val) => '<label class="aiv-pick-row">' + label + ' <select data-k="' + key + '">' +
-        list.map(m => '<option value="' + esc(m) + '"' + (m === val ? ' selected' : '') + '>' + esc(window._aivModelLabel(m)) + '</option>').join('') +
+        list.map(m => '<option value="' + esc(m) + '"' + (m === val ? ' selected' : '') + '>' +
+            esc(window._aivModelLabel(m) + (hints[m] ? ' · ' + hints[m] : '')) + '</option>').join('') +
         '</select></label>';
     $box.html(
         sel('solverA', 'โมเดล A', o.solvers, cur.solverA) + sel('solverB', 'โมเดล B', o.solvers, cur.solverB) +
@@ -98,16 +101,26 @@ window.openAiVerifyPicker = async function () {
         '<button type="button" class="aiv-btn aiv-btn-sm" id="ai-verify-pick-reset">ค่าเริ่มต้น</button></div>' +
         '<div class="aiv-hint">ถ้าโมเดลที่เลือกไม่ว่าง ระบบจะใช้โมเดลสำรองและแจ้งในผลตรวจ</div>'
     );
+    window._aivGuardSolverPair($box);
+};
+
+// โมเดล A กับ B ต้องต่างกัน: ปิด option ที่อีกช่องเลือกอยู่ ; ถ้าค่าที่จำไว้ซ้ำกันอยู่แล้ว ปิดปุ่มบันทึกจนกว่าจะแก้
+window._aivGuardSolverPair = function ($box) {
+    const $a = $box.find('select[data-k="solverA"]'), $b = $box.find('select[data-k="solverB"]');
+    $a.find('option').each(function () { this.disabled = this.value === $b.val() && this.value !== $a.val(); });
+    $b.find('option').each(function () { this.disabled = this.value === $a.val() && this.value !== $b.val(); });
+    const same = $a.val() === $b.val();
+    $box.find('#ai-verify-pick-save').prop('disabled', same);
+    $box.find('.aiv-pair-err').remove();
+    if (same) $box.find('.aiv-pick-actions').after('<div class="aiv-status aiv-err aiv-pair-err">โมเดล A และ B ต้องไม่ซ้ำกัน</div>');
 };
 
 window.saveAiVerifyPicks = function (reset) {
+    if (window._aiVerifyBusy) return;
     const $box = $('#ai-verify-panel .aiv-picker');
     const p = {};
     $box.find('select').each(function () { p[$(this).data('k')] = $(this).val(); });
-    if (!reset && p.solverA === p.solverB) {
-        $box.find('.aiv-pick-actions').after('<div class="aiv-status aiv-err">โมเดล A และ B ต้องไม่ซ้ำกัน</div>');
-        return;
-    }
+    if (!reset && p.solverA === p.solverB) { window._aivGuardSolverPair($box); return; }
     try {
         if (reset) localStorage.removeItem(window.AIV_PICKS_KEY);
         else localStorage.setItem(window.AIV_PICKS_KEY, JSON.stringify(p));
@@ -128,9 +141,13 @@ window.runAiVerify = async function () {
     const $out = $('#ai-verify-panel .aiv-result');
     window._aiVerifyBusy = true;
     $btn.prop('disabled', true);
-    $out.html('<div class="aiv-status"><i class="fas fa-spinner fa-spin"></i> AI กำลังถกเถียง… (อาจใช้ 30-90 วินาที)</div>');
+    // ล็อกตัวเลือกโมเดลระหว่างรอ — กันเปลี่ยน picks กลางคัน (memoKey/requested จะไม่ตรงกับ localStorage)
+    $('#ai-verify-panel .aiv-picker').hide();
+    $('#ai-verify-pick-btn').addClass('aiv-disabled').attr('aria-disabled', 'true');
 
     const stale = () => !window.APP.current_question || window.APP.current_question.questionId !== reqQid;
+    const status = (txt) => { if (!stale()) $out.html('<div class="aiv-status"><i class="fas fa-spinner fa-spin"></i> ' + txt + '</div>'); };
+    status('กำลังให้ 2 โมเดลคิดเทียบกัน อาจใช้เวลา 15–45 วินาที กรุณาอย่าปิด/รีเฟรชหน้า');
     const showErr = (msg) => { if (!stale()) { $out.html('<div class="aiv-status aiv-err">' + window._aivEsc(msg) + '</div>'); $btn.prop('disabled', false); } };
 
     try {
@@ -143,6 +160,7 @@ window.runAiVerify = async function () {
         for (let i = 0; i < 10; i++) {
             res = await window.sendWithRetry(req, 2);
             if (!res || res.result !== 'pending') break;
+            status('มีคำขอตรวจข้อนี้กำลังประมวลผลอยู่แล้ว รอผลร่วมกัน… (เช็คสถานะครั้งที่ ' + (i + 1) + '/10)');
             await new Promise(r => setTimeout(r, (res.retryAfterSec || 8) * 1000));
         }
         if (!res || res.result === 'pending') { showErr('AI ยังประมวลผลอยู่ ลองกดใหม่อีกครั้งในอีกสักครู่'); return; }
@@ -171,6 +189,7 @@ window.runAiVerify = async function () {
         showErr('เชื่อมต่อไม่สำเร็จ ลองใหม่อีกครั้ง');
     } finally {
         window._aiVerifyBusy = false;
+        $('#ai-verify-pick-btn').removeClass('aiv-disabled').removeAttr('aria-disabled');
     }
 };
 
@@ -248,6 +267,9 @@ $(function () {
     $('#ai-verify-panel').on('click', '#ai-verify-pick-btn', function (e) { e.preventDefault(); window.openAiVerifyPicker(); });
     $('#ai-verify-panel').on('click', '#ai-verify-pick-save', function () { window.saveAiVerifyPicks(false); });
     $('#ai-verify-panel').on('click', '#ai-verify-pick-reset', function () { window.saveAiVerifyPicks(true); });
+    $('#ai-verify-panel').on('change', '.aiv-picker select[data-k^="solver"]', function () {
+        window._aivGuardSolverPair($('#ai-verify-panel .aiv-picker'));
+    });
     // ปุ่มแจ้งเฉลยผิด: เปิด modal รายงานเดิม + เติมข้อความให้ (นักเรียนกดส่งเอง ไม่ auto-report)
     $('#ai-verify-panel').on('click', '#ai-verify-report-btn', function () {
         const q = window.APP.current_question;

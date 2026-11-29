@@ -97,8 +97,10 @@ window._refreshSubjectsIfSigChanged = async function () {
         if (!sig || sig === await window.getCacheDB('sb_struct_sig')) return false;
         const resAllStruct = await window.fetchStructure('');
         if (!resAllStruct || !resAllStruct.subjects) return false;
-        await window.setCacheDB('all_subjects_list_v2', window.uniqueSubjectsFrom(resAllStruct.subjects));
+        const fresh = window.uniqueSubjectsFrom(resAllStruct.subjects);
+        await window.setCacheDB('all_subjects_list_v2', fresh);
         await window.setCacheDB('sb_struct_sig', sig);
+        if (window.Swal && Swal.isVisible()) window.fillSubjectPickerList(fresh);
         // re-entry ปลอดภัย: _subjSigCheck ยังไม่ว่าง ⇒ getAllSubjectsList ไม่เริ่มเช็คซ้อน
         await window.populateSubjectSelector(new URLSearchParams(window.location.search).get('subject') || '');
         return true;
@@ -286,46 +288,57 @@ window.showSubjectPickerModal = async function () {
             } catch (err) {
                 console.warn('[SubjectPicker] fetch subjects failed:', err);
             }
-            const $list = $('#sp-subject-list');
-            if (!subjects || !subjects.length) {
-                $list.html('<p style="text-align:center; color:#c00;">โหลดรายชื่อวิชาไม่สำเร็จ กรุณารีเฟรชหน้าใหม่</p>');
-                return;
-            }
-
-            // เรียงตามความถี่ที่ผู้ใช้เลือก — วิชาที่ใช้บ่อยขึ้นบนสุด
-            subjects = window.sortSubjectsByPopularity(subjects);
-
-            const renderList = (year) => {
-                $list.empty();
-                subjects.forEach(s => {
-                    if (year && String(s.year) !== String(year)) return;
-                    const yearLabel = s.year ? `[${window.yearDisplayLabel(s.year)}] ` : '';
-                    $list.append(
-                        $('<button type="button"></button>')
-                            .css({
-                                display: 'block', width: '100%', textAlign: 'left',
-                                margin: '4px 0', padding: '10px 12px',
-                                border: '1px solid var(--color-border, #ddd)', borderRadius: '8px',
-                                // สีตัวอักษรต้องคู่กับพื้น --color-surface — inherit จาก popup Swal (เทา) อ่านไม่ออกในธีม dark
-                                background: 'var(--color-surface, #fff)', color: 'var(--color-text, inherit)',
-                                cursor: 'pointer', fontSize: '0.95em'
-                            })
-                            .text(`${yearLabel}${s.id} - ${s.name}`)
-                            .on('click', function () {
-                                window.trackSubjectSelect(s.id);
-                                window.location.search = '?subject=' + encodeURIComponent(s.id);
-                            })
-                    );
-                });
-            };
-
-            const years = [...new Set(subjects.map(s => s.year).filter(Boolean))]
-                .sort((a, b) => { const ka = window.yearSortKey(a), kb = window.yearSortKey(b); return ka === kb ? 0 : (ka < kb ? -1 : 1); });
-            years.forEach(y => $('#sp-year-filter').append(`<option value="${y}">${window.yearDisplayLabel(y)}</option>`));
-            $('#sp-year-filter').on('change', function () { renderList($(this).val()); });
-            renderList('');
+            window.fillSubjectPickerList(subjects);
         }
     });
+};
+
+// เรียกได้ทั้งตอนเปิด modal และตอน sig check เจอ structure ใหม่ระหว่างที่ modal ยังเปิดอยู่
+// ไม่มี #sp-subject-list (modal ปิดแล้ว / เป็น Swal อื่น) ⇒ ไม่ทำอะไร ; จำชั้นปีที่ผู้ใช้เลือกไว้
+window.fillSubjectPickerList = function (subjects) {
+    const $list = $('#sp-subject-list');
+    const $year = $('#sp-year-filter');
+    if (!$list.length || !$year.length) return;
+    if (!subjects || !subjects.length) {
+        $list.html('<p style="text-align:center; color:#c00;">โหลดรายชื่อวิชาไม่สำเร็จ กรุณารีเฟรชหน้าใหม่</p>');
+        return;
+    }
+
+    // เรียงตามความถี่ที่ผู้ใช้เลือก — วิชาที่ใช้บ่อยขึ้นบนสุด
+    subjects = window.sortSubjectsByPopularity(subjects);
+
+    const renderList = (year) => {
+        $list.empty();
+        subjects.forEach(s => {
+            if (year && String(s.year) !== String(year)) return;
+            const yearLabel = s.year ? `[${window.yearDisplayLabel(s.year)}] ` : '';
+            $list.append(
+                $('<button type="button"></button>')
+                    .css({
+                        display: 'block', width: '100%', textAlign: 'left',
+                        margin: '4px 0', padding: '10px 12px',
+                        border: '1px solid var(--color-border, #ddd)', borderRadius: '8px',
+                        // สีตัวอักษรต้องคู่กับพื้น --color-surface — inherit จาก popup Swal (เทา) อ่านไม่ออกในธีม dark
+                        background: 'var(--color-surface, #fff)', color: 'var(--color-text, inherit)',
+                        cursor: 'pointer', fontSize: '0.95em'
+                    })
+                    .text(`${yearLabel}${s.id} - ${s.name}`)
+                    .on('click', function () {
+                        window.trackSubjectSelect(s.id);
+                        window.location.search = '?subject=' + encodeURIComponent(s.id);
+                    })
+            );
+        });
+    };
+
+    const years = [...new Set(subjects.map(s => s.year).filter(Boolean))]
+        .sort((a, b) => { const ka = window.yearSortKey(a), kb = window.yearSortKey(b); return ka === kb ? 0 : (ka < kb ? -1 : 1); });
+    const keep = String($year.val() || '');
+    $year.find('option').not('[value=""]').remove();
+    years.forEach(y => $year.append(`<option value="${y}">${window.yearDisplayLabel(y)}</option>`));
+    const year = years.some(y => String(y) === keep) ? keep : '';
+    $year.val(year).off('change').on('change', function () { renderList($(this).val()); });
+    renderList(year);
 };
 
 window.finishLoading = function () {
