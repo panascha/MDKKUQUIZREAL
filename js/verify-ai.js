@@ -38,6 +38,10 @@ window.renderAiVerifyPanel = function () {
         '<div class="aiv-picker" style="display:none"></div>' +
         '<div class="aiv-result"></div>'
     ).show();
+    if (window._aiVerifyBusy) { // กลับมาข้อเดิม/ข้ออื่นระหว่าง request ยังวิ่ง — คงสถานะล็อกไว้
+        $('#ai-verify-btn').prop('disabled', true);
+        $('#ai-verify-pick-btn').addClass('aiv-disabled').attr('aria-disabled', 'true');
+    }
 };
 
 // ── ตัวเลือกโมเดล (Multi-AI verify): ค่าที่เลือกจำไว้ในเครื่อง, server ตรวจซ้ำกับ whitelist ทุกครั้ง ──
