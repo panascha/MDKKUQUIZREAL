@@ -17,16 +17,19 @@ window.classifyQueryTask = function (query) {
 };
 
 // ตาราง preference: งานแต่ละแบบ → ลำดับ family โมเดลที่เหมาะ (match กับ catalog สดจาก backend)
+// catalog 2026-11-29 = 12 โมเดล (deepseek-v4.1-flash-maas, gemini-4-argon/hydrogen/carbon, gemini-3.8-flash,
+// gemma4-*, qwen3.8-27b, medgemma1.5-4b, grok-4.7, glm-5.2-maas) — Claude/GPT/Nova ฯลฯ ถูกถอดออกจาก gateway แล้ว
+window.CHATBOT_DEFAULT_MODEL = 'deepseek-v4.1-flash-maas';
 window.TASK_MODEL_PREFS = {
-    reasoning_deep: [/^deepseek-v4-pro$/, /^deepseek-.*pro/, /^claude-sonnet/, /^gemini-.*pro/, /^grok-4/, /^gpt-5$/, /^deepseek-/],
-    choice_analysis: [/^deepseek-v4-pro$/, /^deepseek-.*pro/, /^claude-sonnet/, /^gemini-.*pro/, /^grok-4/, /^gpt-5$/, /^deepseek-/],
-    calculation: [/^deepseek-v4-pro$/, /^gpt-5$/, /^claude-sonnet/, /^gemini-.*pro/, /^qwen.*max/],
-    quick_fact: [/^claude-haiku/, /^gemini-.*flash-lite/, /^gemini-.*flash/, /^gpt-5-(nano|mini)/, /^deepseek-.*flash/],
-    translate: [/^gemini-.*flash/, /^claude-haiku/, /^gpt-5-mini/, /^qwen/],
-    mnemonic: [/^claude-sonnet/, /^gpt-5$/, /^grok-4/, /^gemini-.*pro/]
+    reasoning_deep: [/^deepseek-v4/, /^gemini-4-argon$/, /^grok-4/, /^glm-/, /^gemini-4-/, /^deepseek-/],
+    choice_analysis: [/^deepseek-v4/, /^gemini-4-argon$/, /^grok-4/, /^glm-/, /^gemini-4-/, /^deepseek-/],
+    calculation: [/^deepseek-v4/, /^gemini-4-argon$/, /^grok-4/, /^glm-/],
+    quick_fact: [/^gemini-.*flash/, /^deepseek-.*flash/, /^gemma4-26b$/],
+    translate: [/^gemini-.*flash/, /^qwen/, /^glm-/],
+    mnemonic: [/^grok-4/, /^gemini-4-argon$/, /^glm-/, /^deepseek-/]
 };
 
-// เลือกโมเดลจริงจาก catalog ตามประเภทงาน — fallback เป็น deepseek-v4-pro เสมอ ห้ามคืน __auto__
+// เลือกโมเดลจริงจาก catalog ตามประเภทงาน — fallback เป็น CHATBOT_DEFAULT_MODEL เสมอ ห้ามคืน __auto__
 window.pickAutoModel = function (taskKey) {
     var ids = [];
     var cat = window._chatbotCatalog;
@@ -37,8 +40,8 @@ window.pickAutoModel = function (taskKey) {
             if (prefs[i].test(ids[j])) return ids[j];
         }
     }
-    if (ids.indexOf('deepseek-v4-pro') >= 0) return 'deepseek-v4-pro';
-    return ids[0] || 'deepseek-v4-pro';
+    if (ids.indexOf(window.CHATBOT_DEFAULT_MODEL) >= 0) return window.CHATBOT_DEFAULT_MODEL;
+    return ids[0] || window.CHATBOT_DEFAULT_MODEL;
 };
 
 // เปิด/ปิด side panel — สถานะจำไว้ใน localStorage
@@ -139,12 +142,12 @@ window.showChatbotModelGuide = function () {
         html:
             '<div style="text-align:left;font-size:0.95rem;line-height:1.8;">' +
             '<b>🤖 Auto (แนะนำ)</b> — ระบบวิเคราะห์คำถามแล้วเลือกโมเดลที่เหมาะให้อัตโนมัติ<hr style="margin:8px 0;">' +
-            '🧠 <b>อธิบายกลไก / วิเคราะห์เชิงลึก</b> → Deepseek V4 Pro, Claude Sonnet<br>' +
-            '🔍 <b>วิเคราะห์ตัวเลือก (ทำไมไม่ใช่ข้อ X)</b> → Deepseek V4 Pro, Claude Sonnet<br>' +
-            '🧮 <b>คำนวณ (dose, GFR, ค่าแลบ)</b> → Deepseek V4 Pro, GPT-5<br>' +
-            '⚡ <b>ข้อเท็จจริงสั้น / นิยาม</b> → Claude Haiku, Gemini Flash (เร็ว ประหยัดโควต้า)<br>' +
-            '🌐 <b>แปลศัพท์ / ความหมาย</b> → Gemini Flash, Claude Haiku<br>' +
-            '💡 <b>เทคนิคช่วยจำ (mnemonic)</b> → Claude Sonnet, GPT-5, Grok' +
+            '🧠 <b>อธิบายกลไก / วิเคราะห์เชิงลึก</b> → Deepseek V4.1, Gemini 4 Argon<br>' +
+            '🔍 <b>วิเคราะห์ตัวเลือก (ทำไมไม่ใช่ข้อ X)</b> → Deepseek V4.1, Gemini 4 Argon<br>' +
+            '🧮 <b>คำนวณ (dose, GFR, ค่าแลบ)</b> → Deepseek V4.1, Gemini 4 Argon<br>' +
+            '⚡ <b>ข้อเท็จจริงสั้น / นิยาม</b> → Gemini 3.8 Flash (เร็ว ประหยัดโควต้า)<br>' +
+            '🌐 <b>แปลศัพท์ / ความหมาย</b> → Gemini 3.8 Flash, Qwen 3.8<br>' +
+            '💡 <b>เทคนิคช่วยจำ (mnemonic)</b> → Grok 4.7, Gemini 4 Argon, GLM 5.2' +
             '</div>',
         confirmButtonText: 'เข้าใจแล้ว'
     });
@@ -163,7 +166,9 @@ window.loadChatbotModelCatalog = async function () {
         $select.empty();
         $select.append($('<option>').val('__auto__').text('🤖 Auto — เลือกโมเดลอัตโนมัติ (แนะนำ)'));
 
-        var providerOrder = ["Deepseek", "Gemini", "Meta", "Nova", "xAI", "Qwen", "OpenAI", "Claude", "Mistral", "MiniMax"];
+        // ลำดับที่อยากโชว์ก่อน + provider อื่นใน catalog ต่อท้าย (กันโมเดลใหม่หายจาก dropdown เงียบๆ เหมือน ZAI/KKULocal เคยหาย)
+        var providerOrder = ["Deepseek", "Gemini", "xAI", "ZAI", "KKULocal"];
+        Object.keys(res.catalog || {}).forEach(function (p) { if (providerOrder.indexOf(p) < 0) providerOrder.push(p); });
         providerOrder.forEach(function (provider) {
             var models = res.catalog[provider];
             if (!models || models.length === 0) return;
@@ -179,7 +184,7 @@ window.loadChatbotModelCatalog = async function () {
         window._chatbotDonors = [];
         $('#chatbot-model-select').html(
             '<option value="__auto__" selected>🤖 Auto — เลือกโมเดลอัตโนมัติ (แนะนำ)</option>' +
-            '<option value="deepseek-v4-pro">Deepseek V4 Pro</option>'
+            '<option value="' + window.CHATBOT_DEFAULT_MODEL + '">' + window.CHATBOT_DEFAULT_MODEL + '</option>'
         );
     }
 };
@@ -269,7 +274,7 @@ window.updateChatModeUI = function () {
 
 // เลือกโมเดลที่อ่านรูปได้ — ต้องตรงกับ whitelist ฝั่ง backend (isVisionModel ใน intelsphere.gs)
 // ถ้าไม่เจอเลย คืน null แล้วปล่อยให้ backend ตอบกลับว่าไม่ได้ส่งรูป (imagesSent=false)
-window.VISION_MODEL_PREFS = [/^gemini-.*flash/, /^gemini-/, /^claude-sonnet/, /^claude-/, /^gpt-(4o|5)/, /^nova-(lite|pro)/];
+window.VISION_MODEL_PREFS = [/^gemini-.*flash/, /^gemini-/, /^grok-4/, /^deepseek-v4\.1-flash-maas$/, /^qwen3\.8-27b$/];
 window.pickVisionModel = function () {
     var ids = [];
     var cat = window._chatbotCatalog;

@@ -624,7 +624,7 @@
         window.showMascotBubble('กำลังคิด…', { ttl: 0 });
         try {
             if (!window._chatbotCatalog && typeof window.loadChatbotModelCatalog === 'function') await window.loadChatbotModelCatalog();
-            var model = typeof window.pickAutoModel === 'function' ? window.pickAutoModel('quick_fact') : 'deepseek-v4-pro';
+            var model = typeof window.pickAutoModel === 'function' ? window.pickAutoModel('quick_fact') : 'deepseek-v4.1-flash-maas';
             var choices = String(cq.choices || '').split('///').join(' | ');
             var persona = 'คุณคือ "น้องซูชิ" (MDKKU Mascot) ผู้ชาย เป็นรุ่นพี่/เพื่อนคู่หูนักศึกษาแพทย์ มีไหวพริบ กวนนิดๆ และให้กำลังใจ พูดไทยปนศัพท์หมอ ' +
                 'ใช้คำลงท้ายสุภาพแบบผู้ชาย "ครับ" เท่านั้น ห้ามใช้ "ค่ะ" "คะ" "ค่า" เด็ดขาด เรียกตัวเองว่า "พี่" หรือ "ซูชิ" ก็ได้ ' +
