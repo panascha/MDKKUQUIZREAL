@@ -1,6 +1,6 @@
-// exam-convert.js (ส่วนที่ 1) — เตรียมแหล่งไฟล์ PDF + จองข้อสอบ ก่อนแปลงด้วย AI
-// ขอบเขตไฟล์นี้: lazy loader ไลบรารีร่วมจาก DATABASE, probe ลิงก์ Drive, ดึง PDF เป็น chunk, ทางเลือกไฟล์ในเครื่อง, claim
-// ยังไม่มี: batch loop / draft / review / submit (ส่วนที่ 2) และยังไม่ผูกปุ่มใน exam-tracker (ไม่มี UI ผู้ใช้จนกว่าส่วนที่ 2 เสร็จ)
+// exam-convert.js — แปลงข้อสอบที่ยังขาดด้วย AI (เรียกจากแผง exam-tracker ปุ่ม "แปลงข้อสอบนี้")
+// ส่วนที่ 1: lazy loader ไลบรารีร่วมจาก DATABASE, probe ลิงก์ Drive, ดึง PDF เป็น chunk, ทางเลือกไฟล์ในเครื่อง, claim
+// ส่วนที่ 2: batch loop (convertPdfBatch + claimId), draft IndexedDB, หน้าทบทวน, submitConvertedExam (Admin/DEVELOPER = ลงทันที, นักศึกษา = รออนุมัติ)
 // Backend: driveProbe / drivePdfChunk (drive-proxy.gs), claimMissingExam (exam-tracker.gs); ต้อง login (session token เท่านั้น)
 // คืนค่าทุกฟังก์ชันเป็น {ok, ...} — ไม่ throw ในกรณี error ที่คาดไว้; ไม่ log token
 
@@ -20,7 +20,9 @@ window.EXAM_CONVERT_MSG = {
     bad_range: 'ดึงไฟล์ผิดพลาด (ช่วงข้อมูลไม่ถูกต้อง)', drive_error: 'ดึงไฟล์จาก Drive ไม่สำเร็จ ลองใหม่อีกครั้ง',
     session_expired: 'กรุณาเข้าสู่ระบบใหม่', rate_limited: 'ใช้งานถี่เกินไป รอสักครู่แล้วลองใหม่',
     already_has_questions: 'ข้อสอบนี้มีข้อสอบในระบบแล้ว', already_claimed: 'มีคนจองข้อสอบนี้ไว้แล้ว', daily_cap: 'ครบโควตาการจองต่อวันแล้ว',
-    unknown_category: 'ไม่พบหมวดข้อสอบนี้ในรายการที่ขาด', bad_request: 'ข้อมูลไม่ถูกต้อง', pick_file: 'เลือกไฟล์ในโฟลเดอร์'
+    unknown_category: 'ไม่พบหมวดข้อสอบนี้ในรายการที่ขาด', bad_request: 'ข้อมูลไม่ถูกต้อง', pick_file: 'เลือกไฟล์ในโฟลเดอร์',
+    claim_invalid: 'การจองข้อสอบนี้หมดอายุหรือไม่ใช่ของคุณ — เริ่มใหม่จากรายการ', claim_budget_exhausted: 'ใช้โควตาการแปลงของข้อสอบนี้ครบแล้ว',
+    no_questions: 'ไม่มีข้อสอบให้ส่ง', too_many_questions: 'ข้อสอบเกิน 200 ข้อต่อครั้ง', payload_write_failed: 'บันทึกข้อสอบไม่สำเร็จ ลองใหม่อีกครั้ง'
 };
 window.examConvertMsg = function (code) { return window.EXAM_CONVERT_MSG[code] || ('เกิดข้อผิดพลาด (' + code + ')'); };
 
@@ -161,4 +163,178 @@ window.examConvertPrepare = async function (opts) {
         driveFileId: driveFileId, fileName: fileName, bytes: bytes, pdfDoc: pdfDoc, pageCount: pdfDoc.numPages };
     window.EXAM_CONVERT.session = session;
     return { ok: true, session: session };
+};
+
+// ── ส่วนที่ 2 ──
+// error ที่ชุดถัดไปพังเหมือนกันแน่ → หยุดทั้งไฟล์ (เก็บของที่แปลงได้แล้วใน draft)
+window.EXAM_CONVERT_FATAL = /session_expired|token_expired|claim_invalid|claim_budget_exhausted|daily_cap|rate_limited|บ่อยเกินไป|ไม่มี Gemini API Key|โควต้า/;
+
+// จำนวนข้อที่คาดไว้ + เลขข้อแรกของชุด (จาก detectQuestionCount) — 0 = นับไม่ได้
+window._ecBatchInfo = function (det, b) {
+    if (!det || !det.perPage || !(det.expected > 0)) return { expect: 0, qFrom: 0 };
+    var expect = 0, items = (det.items || []).filter(function (it) { return it.page >= b.start && it.page <= b.end; });
+    for (var p = b.start; p <= b.end; p++) expect += det.perPage.get(p) || 0;
+    return { expect: expect, qFrom: items.length && items.every(function (it) { return it.section === items[0].section; }) ? items[0].n : 0 };
+};
+
+// ล้างฟิลด์เหมือนเส้นทาง DATABASE; category = [categoryId] อย่างเดียว (server บังคับ [0] อยู่แล้ว); img เหลือ '' | 'require_img'
+window._ecClean = function (q, cat) {
+    var ch = Array.isArray(q.choices) ? q.choices.map(stripDelimiter).join('///') : String(q.choices || ''); // string = /// คือตัวคั่นจริง ห้ามล้าง
+    var problem = stripImagePlaceholder(stripChoiceTail(stripDelimiter(q.problem), ch));
+    ch = stripChoiceLetters(ch);
+    return { problem: problem, img: q.img === 'require_img' ? 'require_img' : '', choices: ch,
+        answer: sanitizeAnswer(stripDelimiter(q.answer), ch), explain: stripExplainIntro(stripDelimiter(q.explain)), category: [cat] };
+};
+
+// เงื่อนไขเดียวกับ backend (problem/answer ไม่ว่าง, choices 2..8 ช่องไม่ว่าง) — ข้อที่ไม่ผ่านส่งไม่ได้
+window._ecValid = function (q) {
+    var c = String(q.choices || '').split('///');
+    return !!(q.problem && q.answer && c.length >= 2 && c.length <= 8 && c.every(function (x) { return x.trim(); }));
+};
+
+// ยิง 1 ชุดไป convertPdfBatch — ไม่ retry (กันเผาโควตา); response หาย → poll getConvertedResult ด้วย requestId (backend เก็บ 10 นาที)
+window._ecConvertBatch = async function (prompt, images) {
+    var requestId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
+    var json = null;
+    try {
+        var res = await fetch(window.APPSCRIPT_URL, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: 'convertPdfBatch', prompt: prompt, images: images, claimId: window.EXAM_CONVERT.session.claimId, requestId: requestId, sessionToken: window._ecToken() }) });
+        if (res.ok) json = JSON.parse(await res.text());
+    } catch (e) { json = null; }
+    for (var i = 0; !json && i < 36; i++) {
+        await new Promise(function (r) { setTimeout(r, 10000); });
+        var g = await window._ecPost({ action: 'getConvertedResult', requestId: requestId });
+        if (g && g.result !== 'not_found' && g.message !== 'drive_error') json = g;
+    }
+    if (!json || json.result !== 'success') throw new Error((json && json.message) || 'drive_error');
+    if (json.finishReason === 'MAX_TOKENS') {
+        var rec = recoverQuestionsFromJSON(json.raw || '');
+        if (rec.length) return { questions: rec, partial: true };
+        throw new Error('MAX_TOKENS');
+    }
+    if (json.finishReason && json.finishReason !== 'STOP') throw new Error(json.finishReason);
+    var p = parseGeminiResponse(json.raw || '');
+    return { questions: p.questions, partial: !!(p.meta && p.meta.source === 'partial') };
+};
+
+// แปลงทีละชุด เก็บ draft (IndexedDB exam_conv_draft_<claimId>) หลังทุกชุด — เรียกซ้ำ = ข้ามชุดที่เสร็จแล้ว
+// คืน {draft, aborted}; ชุดที่ล้ม = b.done false + b.error
+window.examConvertRun = async function (onStatus) {
+    var s = window.EXAM_CONVERT.session, key = 'exam_conv_draft_' + s.claimId, draft = null;
+    try { draft = await window.getCacheDB(key); } catch (e) { draft = null; }
+    if (!draft || draft.pageCount !== s.pageCount) {
+        var det = await detectQuestionCount(s.pdfDoc), bs = [];
+        (await checkAndSplitPDF(s.pdfDoc, det)).forEach(function (b) {
+            for (var p = b.start; p <= b.end; p += 15) { // backend รับรูปไม่เกิน 20 ต่อชุด
+                var sb = { start: p, end: Math.min(p + 14, b.end), done: false, questions: [] };
+                bs.push(Object.assign(sb, window._ecBatchInfo(det, sb)));
+            }
+        });
+        draft = { claimId: s.claimId, categoryId: s.categoryId, driveFileId: s.driveFileId, fileName: s.fileName, pageCount: s.pageCount, batches: bs };
+    }
+    var aborted = null;
+    for (var i = 0; i < draft.batches.length && !aborted; i++) {
+        var b = draft.batches[i];
+        if (b.done) continue;
+        if (onStatus) onStatus('ชุดที่ ' + (i + 1) + '/' + draft.batches.length + ' (หน้า ' + b.start + '-' + b.end + ')');
+        try {
+            var pages = await renderPagesAsBase64(s.pdfDoc, b);
+            var note = 'หมายเหตุ: รูปที่แนบมาคือหน้า ' + b.start + ' ถึง ' + b.end + ' ของ PDF (เรียงตามลำดับ) — pageHint ต้องใช้เลขหน้าจริงของ PDF';
+            var r = await window._ecConvertBatch(buildConverterPrompt('', note, [], s.categoryId, b.expect, b.qFrom), pages.map(function (p) { return p.dataUrl; }));
+            b.questions = r.questions.map(function (q) { return window._ecClean(q, s.categoryId); });
+            b.partial = r.partial; b.done = true; delete b.error;
+        } catch (e) {
+            b.error = String((e && e.message) || e);
+            if (window.EXAM_CONVERT_FATAL.test(b.error)) aborted = b.error;
+        }
+        try { await window.setCacheDB(key, draft); } catch (e) { /* draft พลาดไม่เป็นไร */ }
+    }
+    return { draft: draft, aborted: aborted };
+};
+
+// หน้าทบทวน: ติ๊กเอาข้อออกได้ (ข้อที่ backend จะปฏิเสธส่งไม่ได้) → คืน questions ที่เลือก | null (ยกเลิก)
+window.examConvertReview = async function (draft) {
+    var esc = window._etEsc, qs = [], warn = [];
+    draft.batches.forEach(function (b) {
+        (b.questions || []).forEach(function (q) { qs.push(q); });
+        if (b.partial || (b.expect > 0 && b.questions.length < b.expect)) warn.push('หน้า ' + b.start + '-' + b.end);
+    });
+    var rows = qs.map(function (q, i) {
+        var ok = window._ecValid(q), n = String(q.choices).split('///').length;
+        return '<label class="ec-row"><input type="checkbox" data-i="' + i + '"' + (ok ? ' checked' : ' disabled') + '> <span><b>' + esc(q.problem.slice(0, 140)) + '</b><br><span class="small-text">'
+            + n + ' ตัวเลือก · เฉลย: ' + esc(q.answer.slice(0, 60)) + '</span>'
+            + (q.img ? ' <span class="et-badge et-b-pdf"><i class="fas fa-image"></i> ต้องมีรูป (ผู้ดูแลเพิ่มให้)</span>' : '')
+            + (ok ? '' : ' <span class="et-badge et-b-miss"><i class="fas fa-circle-xmark"></i> ข้อมูลไม่ครบ ส่งไม่ได้</span>') + '</span></label>';
+    }).join('');
+    var r = await Swal.fire({ title: 'ตรวจข้อสอบ ' + draft.categoryId, width: 760, showCancelButton: true, confirmButtonText: 'ส่งข้อสอบ', cancelButtonText: 'เก็บฉบับร่างไว้',
+        html: '<div class="small-text">ได้ ' + qs.length + ' ข้อ — ติ๊กออกข้อที่ไม่ต้องการ</div>'
+            + (warn.length ? '<div class="et-warn">อาจได้ข้อไม่ครบ (' + esc(warn.join(', ')) + ') — ตรวจกับ PDF ก่อนส่ง</div>' : '') + '<div class="ec-list">' + rows + '</div>',
+        preConfirm: function () {
+            var pick = [].slice.call(Swal.getHtmlContainer().querySelectorAll('input[data-i]:checked')).map(function (c) { return qs[+c.dataset.i]; });
+            if (!pick.length) { Swal.showValidationMessage('เลือกอย่างน้อย 1 ข้อ'); return false; }
+            return pick;
+        } });
+    return r.isConfirmed ? r.value : null;
+};
+
+// ส่งข้อสอบ — retry ได้ปลอดภัย (backend idempotent ด้วย claimId) → {ok, mode, count, requireImgCount} | {ok:false, message}
+window.examConvertSubmit = async function (claimId, questions) {
+    var r = await window._ecPost({ action: 'submitConvertedExam', claimId: claimId, questions: questions });
+    if (!r || r.result !== 'success') return { ok: false, message: (r && r.message) || 'drive_error' };
+    return { ok: true, mode: r.mode, count: (r.mode === 'published' ? r.added : r.queued) || questions.length, requireImgCount: r.requireImgCount || 0 };
+};
+
+// ทางเข้าจากแผง exam-tracker: ลิงก์/ไฟล์ → เตรียม+จอง → แปลง → ทบทวน → ส่ง
+window.startExamConvert = async function (categoryId, driveId) {
+    if (!window._ecToken()) return Swal.fire('กรุณาเข้าสู่ระบบ', 'ต้องเข้าสู่ระบบด้วยอีเมล KKU ก่อนแปลงข้อสอบ', 'info');
+    var esc = window._etEsc;
+    var pick = await Swal.fire({ title: 'แปลงข้อสอบด้วย AI', html: '<code>' + esc(categoryId) + '</code>', input: 'text',
+        inputValue: /^[\w-]+$/.test(driveId || '') ? 'https://drive.google.com/file/d/' + driveId + '/view' : '', inputPlaceholder: 'วางลิงก์ไฟล์ PDF บน Google Drive',
+        showCancelButton: true, showDenyButton: true, confirmButtonText: 'เริ่มแปลง', denyButtonText: 'เลือกไฟล์จากเครื่อง', cancelButtonText: 'ยกเลิก' });
+    if (pick.isDismissed) return;
+    var opts = { categoryId: categoryId, link: pick.value || '' }, r;
+    if (pick.isDenied) {
+        var lf = await window.examConvertPickLocalFile();
+        if (!lf.ok) return lf.message === 'cancelled' ? null : Swal.fire('ไม่สำเร็จ', window.examConvertMsg(lf.message), 'error');
+        opts.localFile = lf;
+    }
+    while (true) {
+        Swal.fire({ title: 'กำลังเตรียมไฟล์...', html: '<div id="ec-status"></div>', allowOutsideClick: false, showConfirmButton: false, didOpen: function () { Swal.showLoading(); } });
+        opts.onProgress = function (o, t) { var el = document.getElementById('ec-status'); if (el) el.textContent = 'ดึงไฟล์ ' + Math.round(o * 100 / t) + '%'; };
+        r = await window.examConvertPrepare(opts);
+        if (r.ok) break;
+        if (r.message === 'pick_file') { // ลิงก์โฟลเดอร์ → เลือกไฟล์
+            var inOpts = {}; r.probe.files.forEach(function (f) { inOpts[f.id] = f.name; });
+            var f2 = await Swal.fire({ title: 'เลือกไฟล์ในโฟลเดอร์', input: 'select', inputOptions: inOpts, showCancelButton: true });
+            if (!f2.isConfirmed) return;
+            opts.fileId = f2.value; opts.resourceKey = r.probe.resourceKey || ''; continue;
+        }
+        if (r.canLocalFile && !opts.localFile) { // ดึงจาก Drive ไม่ได้ → เลือกไฟล์จากเครื่องแทน
+            var ask = await Swal.fire({ icon: 'warning', title: window.examConvertMsg(r.message), text: 'เลือกไฟล์ PDF จากเครื่องแทนหรือไม่', showCancelButton: true, confirmButtonText: 'เลือกไฟล์' });
+            if (!ask.isConfirmed) return;
+            var lf2 = await window.examConvertPickLocalFile();
+            if (!lf2.ok) return lf2.message === 'cancelled' ? null : Swal.fire('ไม่สำเร็จ', window.examConvertMsg(lf2.message), 'error');
+            opts.localFile = lf2; continue;
+        }
+        return Swal.fire('ไม่สำเร็จ', window.examConvertMsg(r.message), 'error');
+    }
+    var run;
+    while (true) {
+        Swal.fire({ title: 'กำลังแปลงข้อสอบด้วย AI', html: '<div id="ec-status"></div><div class="small-text">อย่าปิดหน้านี้ (ใช้เวลาหลายนาที)</div>', allowOutsideClick: false, showConfirmButton: false, didOpen: function () { Swal.showLoading(); } });
+        run = await window.examConvertRun(function (m) { var el = document.getElementById('ec-status'); if (el) el.textContent = m; });
+        var bad = run.draft.batches.filter(function (b) { return !b.done; });
+        if (!bad.length) break;
+        var again = await Swal.fire({ icon: 'warning', title: 'แปลงไม่ครบ', showCancelButton: true, showConfirmButton: !run.aborted, confirmButtonText: 'ลองใหม่เฉพาะชุดที่ล้ม', cancelButtonText: 'เก็บฉบับร่างไว้',
+            text: 'ชุดที่ยังไม่สำเร็จ: หน้า ' + bad.map(function (b) { return b.start + '-' + b.end; }).join(', ') + (run.aborted ? ' (' + window.examConvertMsg(run.aborted) + ')' : '') });
+        if (!again.isConfirmed) return;
+    }
+    var qs = await window.examConvertReview(run.draft);
+    if (!qs) return;
+    Swal.fire({ title: 'กำลังส่งข้อสอบ...', allowOutsideClick: false, showConfirmButton: false, didOpen: function () { Swal.showLoading(); } });
+    var sub = await window.examConvertSubmit(run.draft.claimId, qs);
+    if (!sub.ok) return Swal.fire('ส่งไม่สำเร็จ', window.examConvertMsg(sub.message) + ' (ฉบับร่างยังอยู่ ลองใหม่ได้)', 'error');
+    try { await window.setCacheDB('exam_conv_draft_' + run.draft.claimId, null); } catch (e) { /* ignore */ }
+    await Swal.fire({ icon: 'success', title: sub.mode === 'published' ? 'เพิ่มข้อสอบเข้าระบบแล้ว ' + sub.count + ' ข้อ' : 'ส่งแล้ว ' + sub.count + ' ข้อ — รอผู้ดูแลตรวจและอนุมัติ',
+        text: sub.requireImgCount ? 'มี ' + sub.requireImgCount + ' ข้อที่ต้องมีรูป — ผู้ดูแลจะเพิ่มรูปให้ตอนตรวจ' : '' });
+    if (window.loadExamTracker) window.loadExamTracker(true);
 };

@@ -1,5 +1,5 @@
 // exam-tracker.js — แผง "ข้อสอบที่ยังขาด" (อ่านอย่างเดียว) อ่านจาก GAS GET getMissingExams
-// ขอบเขต v1: พรีคลินิก + คลินิก (NL ยังไม่มี); ยังไม่มีปุ่ม claim/convert (ต่อใน exam-convert.js)
+// ขอบเขต v1: พรีคลินิก + คลินิก (NL ยังไม่มี); ปุ่มแปลงข้อสอบเรียก window.startExamConvert (exam-convert.js)
 // รูปตอบกลับ: {status:'success', anchor:{batch,source,inferred,warning}, items:[{subjectId,subjectName,curriculumYear,scope,
 //   expectedBatch,group,categoryId,sourceExamDriveId,state,claim:{status,mine}|null}], summary}
 // ไม่ต้อง login (public GET) — ทำงานได้ตอน logged-out และตอน offline จะใช้แคชล่าสุดถ้ามี
@@ -76,8 +76,11 @@ window.renderMissingExams = function () {
             + list.map(function (it) {
                 var pdf = /^[\w-]+$/.test(it.sourceExamDriveId || '')
                     ? ' <a href="https://drive.google.com/file/d/' + it.sourceExamDriveId + '/view" target="_blank" rel="noopener" class="et-pdf-link"><i class="fas fa-up-right-from-square"></i> เปิด PDF</a>' : '';
+                var canConvert = !it.claim || (it.claim.mine && it.claim.status === 'CLAIMED'); // ว่าง หรือเป็นของเราที่ทำค้างอยู่
+                var btn = canConvert ? ' <button class="et-convert quiz-button btn-light" data-cat="' + esc(it.categoryId) + '" data-pdf="' + esc(it.sourceExamDriveId || '')
+                    + '"><i class="fas fa-wand-magic-sparkles"></i> ' + (it.claim ? 'ทำต่อ' : 'แปลงข้อสอบนี้') + '</button>' : '';
                 return '<div class="et-row"><span class="et-group">' + esc(it.group) + '</span> '
-                    + '<code class="et-cat">' + esc(it.categoryId) + '</code> ' + window._etStateBadge(it) + pdf + '</div>';
+                    + '<code class="et-cat">' + esc(it.categoryId) + '</code> ' + window._etStateBadge(it) + pdf + btn + '</div>';
             }).join('') + '</div>';
     }).join('');
 };
@@ -115,6 +118,9 @@ $(document).ready(function () {
     $('#btn-open-exam-tracker').on('click', window.openExamTrackerModal);
     $('#exam-tracker-close').on('click', window.closeExamTrackerModal);
     $('#exam-tracker-refresh').on('click', function () { window.loadExamTracker(true); });
+    $('#exam-tracker-list').on('click', '.et-convert', function () { // exam-convert.js โหลดพร้อมหน้า; ไลบรารีแปลงโหลดตอนกดเท่านั้น
+        if (window.startExamConvert) window.startExamConvert(this.dataset.cat, this.dataset.pdf);
+    });
     $('#exam-tracker-scope').on('change', function () { window.EXAM_TRACKER.scope = this.value; window.renderMissingExams(); });
     $('#exam-tracker-state').on('change', function () { window.EXAM_TRACKER.state = this.value; window.renderMissingExams(); });
 });

@@ -1299,3 +1299,6 @@ body.chatbot-open #chatbot-fab {
 .et-b-empty { background: rgba(100, 116, 139, 0.18); border-color: #64748b; }
 .et-b-claim { background: rgba(142, 91, 214, 0.14); border-color: #8e5bd6; }
 .et-pdf-link { font-size: 0.8rem; }
+.et-convert { margin: 0; padding: 2px 10px; min-height: 0; font-size: 0.8rem; }
+.ec-list { max-height: 55vh; overflow-y: auto; text-align: left; }
+.ec-row { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-bottom: 1px solid var(--color-border-soft); font-size: 0.88rem; }
