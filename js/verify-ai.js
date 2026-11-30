@@ -1,6 +1,6 @@
 // verify-ai.js — นักเรียนกด "ตรวจเฉลยด้วย AI" (2 โมเดล + ผู้ตัดสิน) → GAS action 'verifyQuestionStudent'
 // ส่งแค่ qid; backend โหลดโจทย์เองและแคชผลไว้ (ผลที่แคชไม่นับโควต้า)
-// แสดงเฉพาะหลังตอบข้อนี้แล้ว (spoiler guard) และเฉพาะข้อที่ไม่มีรูป; ต้องล็อกอิน
+// แสดงเฉพาะหลังตอบข้อนี้แล้ว (spoiler guard); ข้อมีรูปตรวจได้ (picker แสดงเฉพาะโมเดลที่อ่านรูปได้); ต้องล็อกอิน
 
 window._aiVerifyMemo = window._aiVerifyMemo || {};
 window._aiVerifyBlocked = window._aiVerifyBlocked || {}; // qid ที่ backend ตอบ not_verifiable
@@ -18,8 +18,7 @@ window.renderAiVerifyPanel = function () {
     const q = window.APP.current_question;
     const $panel = $('#ai-verify-panel');
     const revealed = q && q.questionId !== undefined && (q.state || window.APP.isShowingAllAnswers);
-    const hasImg = q && q.img && String(q.img).trim();
-    if (!revealed || hasImg || window._aiVerifyBlocked[q.questionId]) {
+    if (!revealed || window._aiVerifyBlocked[q.questionId]) {
         $panel.hide().empty();
         return;
     }
@@ -94,13 +93,29 @@ window.openAiVerifyPicker = async function () {
     if (window._aiVerifyBusy) { $box.hide(); return; }
     const o = window._aivOptions, cur = window._aivGetPicks() || o.defaults, esc = window._aivEsc;
     const hints = o.hints || {}; // listModels.verify.student.hints = {modelId: 'บทบาทสั้นๆ'} (backend เป็นแหล่งเดียว)
+    // ข้อมีรูป: แสดงเฉพาะโมเดลที่อ่านรูปได้ (o.vision = id list; ไม่มี = backend เก่า → ไม่กรอง). กรองแค่ตอนแสดง — ไม่แตะ picks ที่เก็บไว้
+    const q = window.APP.current_question;
+    const imgQ = !!(q && q.img && String(q.img).trim());
+    const vis = imgQ && Array.isArray(o.vision) ? o.vision : null;
+    const keep = (list) => { const f = vis ? list.filter(m => vis.indexOf(m) >= 0) : list; return f.length ? f : list; };
+    const solvers = keep(o.solvers), judges = keep(o.judges);
+    // pick ที่เก็บไว้ไม่อยู่ในรายการที่กรอง → แสดงค่าเริ่มต้น/ตัวแรกแทน (ผู้ใช้ต้องกด "ใช้ชุดนี้" เองถึงจะบันทึก)
+    const pickIn = (list, val, dflt, avoid) => {
+        if (list.indexOf(val) >= 0 && val !== avoid) return val;
+        if (list.indexOf(dflt) >= 0 && dflt !== avoid) return dflt;
+        return list.filter(m => m !== avoid)[0] || list[0];
+    };
+    const selA = pickIn(solvers, cur.solverA, o.defaults.solverA);
+    const selB = pickIn(solvers, cur.solverB, o.defaults.solverB, selA);
+    const selJ = pickIn(judges, cur.judge, o.defaults.judge);
     const sel = (key, label, list, val) => '<label class="aiv-pick-row">' + label + ' <select data-k="' + key + '">' +
         list.map(m => '<option value="' + esc(m) + '"' + (m === val ? ' selected' : '') + '>' +
             esc(window._aivModelLabel(m) + (hints[m] ? ' · ' + hints[m] : '')) + '</option>').join('') +
         '</select></label>';
     $box.html(
-        sel('solverA', 'โมเดล A', o.solvers, cur.solverA) + sel('solverB', 'โมเดล B', o.solvers, cur.solverB) +
-        sel('judge', 'ผู้ตัดสิน', o.judges, cur.judge) +
+        (vis ? '<div class="aiv-hint">ข้อนี้มีรูป — แสดงเฉพาะโมเดลที่อ่านรูปได้</div>' : '') +
+        sel('solverA', 'โมเดล A', solvers, selA) + sel('solverB', 'โมเดล B', solvers, selB) +
+        sel('judge', 'ผู้ตัดสิน', judges, selJ) +
         '<div class="aiv-pick-actions"><button type="button" class="aiv-btn aiv-btn-sm" id="ai-verify-pick-save">ใช้ชุดนี้</button> ' +
         '<button type="button" class="aiv-btn aiv-btn-sm" id="ai-verify-pick-reset">ค่าเริ่มต้น</button></div>' +
         '<div class="aiv-hint">ถ้าโมเดลที่เลือกไม่ว่าง ระบบจะใช้โมเดลสำรองและแจ้งในผลตรวจ</div>'
@@ -185,7 +200,7 @@ window.runAiVerify = async function () {
         else if (m === 'budget_exhausted') showErr('โควต้า AI รวมของวันนี้หมดแล้ว ลองใหม่พรุ่งนี้');
         else if (m === 'not_verifiable') {
             window._aiVerifyBlocked[reqQid] = true;
-            if (!stale()) $('#ai-verify-panel').html('<div class="aiv-status">ข้อนี้มีรูปภาพ ตรวจด้วย AI ไม่ได้</div>');
+            if (!stale()) $('#ai-verify-panel').html('<div class="aiv-status">ข้อนี้ AI อ่านรูป/ตัวเลือกไม่ได้ (svg, ภาพที่ต้องดูต้นฉบับ, PDF หรือรูปเกิน 4) ตรวจด้วย AI ไม่ได้</div>');
         }
         else if (m === 'ai_failed') showErr(res.detail || 'AI ตรวจไม่สำเร็จ');
         else showErr('เกิดข้อผิดพลาด ลองใหม่อีกครั้ง');
@@ -241,7 +256,8 @@ window.renderAiVerifyResult = function (res) {
         cards += '<div class="aiv-card aiv-card-fail">Arbiter ล่ม — ตัดสินจากโมเดลทั้งสองที่เห็นตรงกันเท่านั้น</div>';
     }
 
-    const foot = (v.fallbackUsed ? '<div class="aiv-foot">บางโมเดลที่เลือกไม่ว่าง ระบบใช้โมเดลสำรองแทน (ผลนี้แคชไว้แค่ 10 นาที)</div>' : '') +
+    const foot = (v.imageCount > 0 ? '<div class="aiv-foot">AI ดูรูปประกอบโจทย์ ' + esc(v.imageCount) + ' รูป</div>' : '') +
+        (v.fallbackUsed ? '<div class="aiv-foot">บางโมเดลที่เลือกไม่ว่าง ระบบใช้โมเดลสำรองแทน (ผลนี้แคชไว้แค่ 10 นาที)</div>' : '') +
         (res.cached ?'<div class="aiv-foot">ผลจากแคช · ตรวจเมื่อ ' + esc(new Date(res.verifiedAt).toLocaleString('th-TH')) + '</div>' : '') +
         '<div class="aiv-foot">AI อาจผิด — ใช้ประกอบการตัดสินใจ ไม่ใช่เฉลยทางการ</div>';
     const reportBtn = res.verdictTag === 'disagrees_db'
