@@ -7,31 +7,132 @@ window._lastProgressSync = 0;
 window._isSyncInFlight = false;   // กันยิง saveProgress ซ้อนกันจากหลาย trigger (interval + visibilitychange + beforeunload)
 window.PROGRESS_SYNC_INTERVAL_MS = 120000; // อัปโหลดไม่ถี่กว่า 2 นาที (ยกเว้น force)
 
+// rev = เลขเวอร์ชันที่ server ออกให้ (แทน client clock) · _syncRev[subject] = rev ที่เครื่องนี้ต่อยอดมา (base)
+// server: base == rev บน cloud → เขียนทับ · ตามหลังและมีคำตอบ → union merge · ตามหลังและว่าง → stale (ไม่เขียน)
+window._syncRev = {};
+// อัปโหลดถูกบล็อกจนกว่าจะได้เทียบกับ cloud (มี session) อย่างน้อยครั้งหนึ่งในหน้านี้ — กันเครื่องที่ยังไม่ล็อกอินทับ cloud ตอนล็อกอิน
+window._cloudCompareDone = false;
+window._compareFlight = null;
+window._syncHeld = false;          // ผู้ใช้กดยกเลิกการเทียบแบบบังคับ → ไม่อัปโหลดอีกจนกว่าจะเปิดหน้าใหม่
+window._lastAckedFp = null;
+
+window._syncSubject = function () {
+    return new URLSearchParams(window.location.search).get('subject') || 'default';
+};
+window._answeredCount = function (state) {
+    return ((state && state.currentQuestionsState) || []).filter(e => e && e.state).length;
+};
+
+// ธง "เริ่มใหม่/ใช้ข้อมูลเครื่องนี้" → อัปโหลดรอบถัดไปด้วย intent overwrite (ทับ cloud ทั้งก้อน)
+// ค่า = อีเมลของ session ตอนกด — ตั้งเฉพาะตอนล็อกอินอยู่ (รีเซ็ตตอนไม่ได้ล็อกอินเป็นเรื่องในเครื่อง ห้ามไปล้าง cloud ทีหลัง)
+// อยู่ใน sessionStorage เพื่อข้าม reload ของ clearAllCategories; ลบเมื่อ server ตอบรับ
+window._resetFlagKey = function (subj) { return 'mdkku_progress_reset_' + subj; };
+window.markProgressOverwrite = function (subj) {
+    window._syncRev[subj] = 0;
+    const email = window.EDIT_SESSION && window.EDIT_SESSION.sessionToken && window.EDIT_SESSION.email;
+    if (email) sessionStorage.setItem(window._resetFlagKey(subj), String(email).trim().toLowerCase());
+};
+window.progressOverwritePending = function (subj) {
+    const flag = sessionStorage.getItem(window._resetFlagKey(subj));
+    if (!flag) return false;
+    const email = window.EDIT_SESSION && window.EDIT_SESSION.email;
+    if (!email) return false;
+    if (flag === String(email).trim().toLowerCase()) return true;
+    sessionStorage.removeItem(window._resetFlagKey(subj)); // ธงของบัญชีอื่น
+    return false;
+};
+
+// ชุดฝึกข้อผิด/ชุดของฉัน (setSource) เก็บในเครื่องอย่างเดียว ไม่แย่งช่อง cloud ของชุดหลัก
+// base = 0 → กลับไปชุดหลักแล้วอัปโหลด จะเข้า merge ไม่ใช่เขียนทับคำตอบบน cloud
 window.markProgressDirty = function (subjectParam, state) {
-    window._progressPending = { subject: subjectParam || 'default', state: state };
+    const subj = subjectParam || 'default';
+    if (state && state.setSource) {
+        window._progressPending = null;
+        window._syncRev[subj] = 0;
+        return;
+    }
+    window._progressPending = { subject: subj, state: state };
+};
+
+// ข้อที่ยังไม่แตะเลยส่งเป็น qid เปล่า (server ขยายกลับ) — ชุดทั้งวิชา 5,000 ข้อจาก ~2.4 MB เหลือราว 1/10
+window._wireState = function (state) {
+    const wire = Object.assign({}, state);
+    wire.currentQuestionsState = (state.currentQuestionsState || []).map(e =>
+        (!e.state && !e.select && !e.attemptCount && !e.failCount) ? e.questionId : e
+    );
+    return wire;
+};
+window._progressFp = function (wire) {
+    return JSON.stringify(Object.assign({}, wire, { timestamp: 0, rev: 0 }));
+};
+
+window._applyMergedProgress = async function (subj, res) {
+    const key = 'session_state_' + subj;
+    await window.setCacheDB(key, res.state);
+    window._syncRev[subj] = res.rev;
+    if (await window.loadProgressFromCache()) {
+        window.showQuestion(false);
+        window.updateProgressHeader();
+        window.showSubmission($('#submission-filter').val());
+    }
 };
 
 window.flushProgressSync = async function (force) {
     if (!window._progressPending) return;
     if (!window.EDIT_SESSION || !window.EDIT_SESSION.sessionToken) return;
+    if (window._syncHeld) return;
     if (!force && Date.now() - window._lastProgressSync < window.PROGRESS_SYNC_INTERVAL_MS) return;
     // กันยิงซ้อน: ถ้ามี flush ค้างอยู่ ปล่อย _progressPending ไว้ให้รอบถัดไปเก็บ (interval/visibilitychange/beforeunload อาจยิงพร้อมกัน)
     if (window._isSyncInFlight) return;
+
+    const subj = window._progressPending.subject;
+    const overwrite = window.progressOverwritePending(subj);
+    if (!overwrite && !window._cloudCompareDone) {
+        window.syncCompareNow({});
+        return;
+    }
+    const pendingState = window._progressPending.state;
+    if (!overwrite && !pendingState.rev && window._answeredCount(pendingState) === 0) {
+        window._progressPending = null; // ชุดว่างที่ยังไม่เคยซิงค์ — ไม่มีอะไรให้ส่ง
+        return;
+    }
+    const wire = window._wireState(pendingState);
+    const fp = window._progressFp(wire);
+    if (!overwrite && fp === window._lastAckedFp) {
+        window._progressPending = null;
+        return;
+    }
 
     window._isSyncInFlight = true;
     const pending = window._progressPending;
     window._progressPending = null;
     window._lastProgressSync = Date.now();
     try {
-        const res = await window.sendWithRetry({
+        const payload = {
             action: 'saveProgress',
             sessionToken: window.EDIT_SESSION.sessionToken,
-            subject: pending.subject,
-            state: pending.state
-        });
-        if (res && res.result === 'stale') {
-            // cloud มี state ที่ใหม่กว่า (เครื่องนี้ค้างจอไว้นาน) — ไม่ทับ ปล่อยให้ prompt ตอนเปิดวิชารอบหน้าจัดการ
-            console.log('[sync] Cloud state newer — upload skipped');
+            subject: subj,
+            state: wire
+        };
+        if (overwrite) payload.intent = 'overwrite';
+        const res = await window.sendWithRetry(payload);
+        if (res && (res.result === 'success' || res.result === 'merged')) {
+            if (overwrite) sessionStorage.removeItem(window._resetFlagKey(subj));
+            const queued = window._progressPending;
+            if (res.result === 'success') {
+                window._syncRev[subj] = res.rev;
+                window._lastAckedFp = fp;
+                if (queued && queued.subject === subj) queued.state.rev = res.rev; // คิวใหม่ต่อยอดจากที่เพิ่งส่ง
+            } else if (!queued && !(window.APP && window.APP.setSource)) {
+                // cloud มีคำตอบจากเครื่องอื่น → รับชุดที่ merge แล้วเข้าหน้าจอ (ถ้าระหว่างรอมีคำตอบใหม่ คง base เดิม รอบหน้า merge อีกที)
+                await window._applyMergedProgress(subj, res);
+            }
+        } else if (res && res.result === 'stale') {
+            // cloud ใหม่กว่าและ server ไม่ merge ให้ (ชุดว่าง/คนละโหมด) → เก็บของเครื่องไว้ แล้วให้ผู้ใช้เลือก
+            console.log('[sync] Cloud state newer — asking user');
+            if (!window._progressPending) window._progressPending = pending;
+            window._cloudCompareDone = false;
+            window.syncCompareNow({ forcePrompt: true, holdOnCancel: true });
         }
     } catch (err) {
         // ส่งไม่สำเร็จ → คืน pending ไว้รอรอบหน้า แต่ถ้ามี state ใหม่กว่าถูกคิวไว้ระหว่างรอ (timestamp ใหม่กว่า) อย่าทับ
@@ -143,6 +244,12 @@ window.checkCloudProgress = async function (subjectParam, sessionKey, options) {
     // ปุ่มสั่งเอง: ผู้ใช้กำลังรออยู่ → รอ session สั้นลง; auto-startup รอนานกว่าได้
     const hasSession = await window.waitForSyncSession(options.forcePrompt ? 2000 : 5000);
     if (!hasSession) return 'no-session';
+    const subj = subjectParam || 'default';
+    // เพิ่งกดเริ่มใหม่/ใช้ข้อมูลเครื่องนี้ → ไม่ต้องเทียบ อัปโหลดทับได้เลย
+    if (!options.forcePrompt && window.progressOverwritePending(subj)) {
+        window._cloudCompareDone = true;
+        return null;
+    }
 
     let res;
     try {
@@ -157,11 +264,33 @@ window.checkCloudProgress = async function (subjectParam, sessionKey, options) {
     }
     // token หมดอายุ/ถูกลบบน GAS → sendWithRetry ล้าง session เงียบไปแล้ว แจ้งให้ผู้ใช้ล็อกอินใหม่
     if (res && res.result === 'error' && (res.message === 'session_expired' || res.message === 'token_expired')) return 'no-session';
+    window._cloudCompareDone = true;
     if (!res || res.result !== 'success' || !res.state) return 'no-cloud';
 
     let local = await window.getCacheDB(sessionKey);
+    // กำลังทำชุดฝึกข้อผิด/ชุดของฉัน → ไม่ดึง cloud ทับชุดนั้นเอง
+    if (!options.forcePrompt && local && local.setSource) return null;
     const localTs = (local && local.timestamp) || 0;
-    if (!options.forcePrompt && (res.timestamp || 0) <= localTs) return null; // local ใหม่กว่า/เท่ากัน → เงียบ (เฉพาะ auto)
+    const localRev = (local && local.rev) || 0;
+    const cloudRev = res.state.rev || res.timestamp || 0;
+    const restoreCloud = async function () {
+        await window.setCacheDB(sessionKey, res.state);
+        window._syncRev[subj] = cloudRev;
+        // กันโยน state ที่เพิ่งดึงมากลับขึ้น cloud ทันที (echo) — เคลียร์คิว + รีเซ็ตตัวจับเวลา
+        window._progressPending = null;
+        window._lastProgressSync = Date.now();
+        return 'restored';
+    };
+    // เครื่องนี้ยังไม่ได้ทำสักข้อ แต่ cloud มีคำตอบที่ใหม่กว่า → รับ cloud เงียบๆ ไม่ต้องถาม
+    if (window._answeredCount(local) === 0 && window._answeredCount(res.state) > 0 && cloudRev > localRev) {
+        return restoreCloud();
+    }
+    if (!options.forcePrompt) {
+        const localSet = new Set(((local && local.currentQuestionsState) || []).filter(e => e && e.state).map(e => e.questionId));
+        const cloudDone = (res.state.currentQuestionsState || []).filter(e => e && e.state);
+        const sameAnswers = cloudDone.length === localSet.size && cloudDone.every(e => localSet.has(e.questionId));
+        if (cloudRev <= localRev || sameAnswers) return null; // cloud ไม่ใหม่กว่า หรือคำตอบเหมือนกัน → เงียบ (เฉพาะ auto)
+    }
 
     $('#loading-overlay').hide();
     const result = await Swal.fire({
@@ -182,13 +311,7 @@ window.checkCloudProgress = async function (subjectParam, sessionKey, options) {
         allowOutsideClick: false
     });
 
-    if (result.isConfirmed) {
-        await window.setCacheDB(sessionKey, res.state);
-        // กันโยน state ที่เพิ่งดึงมากลับขึ้น cloud ทันที (echo) — เคลียร์คิว + รีเซ็ตตัวจับเวลา
-        window._progressPending = null;
-        window._lastProgressSync = Date.now();
-        return 'restored';
-    }
+    if (result.isConfirmed) return restoreCloud();
 
     if (result.isDenied) {
         // เครื่องใหม่ที่ยังไม่เคย save ลง IndexedDB → snapshot state ในหน่วยความจำก่อน ไม่งั้นจะดันของว่างขึ้น cloud
@@ -196,16 +319,23 @@ window.checkCloudProgress = async function (subjectParam, sessionKey, options) {
             await window.saveProgressToCache();
             local = await window.getCacheDB(sessionKey);
         }
-        // เลือกเครื่องนี้ → ดัน local ขึ้น cloud ด้วย timestamp ใหม่ (ทับ cloud, จะได้ไม่ถามซ้ำ)
+        // เลือกเครื่องนี้ → ดัน local ขึ้นทับ cloud ทั้งก้อน (intent overwrite, จะได้ไม่ถามซ้ำ)
         if (local) {
+            window.markProgressOverwrite(subj);
+            window._syncHeld = false;
             local.timestamp = Date.now();
             await window.setCacheDB(sessionKey, local);
-            window.markProgressDirty(subjectParam || 'default', local);
+            window.markProgressDirty(subj, local);
             window.flushProgressSync(true);
         }
         return 'kept-local';
     }
 
+    // Swal อื่นเปิดทับ (ถามรหัสนักศึกษา/ป้ายต้อนรับ) → ปิดแบบไม่มี dismiss: ผู้ใช้ยังไม่ได้เลือก ให้ถามใหม่รอบ flush ถัดไป
+    if (result.dismiss !== Swal.DismissReason.cancel) {
+        window._cloudCompareDone = false;
+        return 'preempted';
+    }
     return 'cancelled'; // ยกเลิก → ไม่แตะข้อมูลทั้งสองฝั่ง
 };
 
@@ -228,7 +358,7 @@ window.showSyncHelpModal = function () {
                 </ol>
                 <p style="font-size: 0.9rem; color: var(--color-text-muted); margin-top: 10px;">
                     <i class="fas fa-info-circle"></i> ความคืบหน้าแยกเก็บรายวิชา ·
-                    ล็อกอินค้างไว้ได้สูงสุด 5 เครื่อง (เครื่องเก่าสุดจะหลุดเอง) ·
+                    ล็อกอินค้างไว้ได้สูงสุด 10 เครื่อง (เครื่องที่ไม่ได้ใช้นานสุดจะหลุดเอง) ·
                     ถ้าไม่ล็อกอิน ข้อมูลยังบันทึกในเครื่องตามปกติ แต่จะไม่ซิงค์ข้ามอุปกรณ์
                 </p>
             </div>
@@ -241,8 +371,38 @@ window.showSyncHelpModal = function () {
     });
 };
 
-// เรียกจาก auth-edit.js หลังล็อกอิน/กู้ session สำเร็จ — ดัน state ที่ค้างอยู่ขึ้นทันที
-window.onSyncSessionReady = function () {
+// เทียบกับ cloud แบบ single-flight (กัน Swal ซ้อนจากหลาย trigger) · คืนผลของ checkCloudProgress
+// opts.holdOnCancel → ผู้ใช้กดยกเลิก = หยุดอัปโหลดในหน้านี้ (กันถามซ้ำทุกรอบ flush)
+window.syncCompareNow = function (opts) {
+    opts = opts || {};
+    if (window._compareFlight) return window._compareFlight;
+    window._compareFlight = (async function () {
+        const subj = window._syncSubject();
+        const key = 'session_state_' + subj;
+        const status = await window.checkCloudProgress(subj, key, { forcePrompt: !!opts.forcePrompt });
+        if (status === 'restored') {
+            if (await window.loadProgressFromCache()) {
+                window.showQuestion(false);
+                window.updateProgressHeader();
+                window.showSubmission($('#submission-filter').val());
+                window.bgToast.fire({ icon: 'success', title: 'โหลดความคืบหน้าจากอุปกรณ์อื่นสำเร็จ' });
+            }
+        } else if (status === 'cancelled' && opts.holdOnCancel) {
+            window._syncHeld = true;
+        }
+        return status;
+    })().finally(function () { window._compareFlight = null; });
+    return window._compareFlight;
+};
+
+// เรียกจาก auth-edit.js หลังล็อกอิน/กู้ session สำเร็จ: รอ flow กู้คืนตอนเปิดหน้าให้จบ → เทียบ cloud (ทุก role) → ดันของค้างขึ้น
+// opts.forcePrompt = สลับบัญชี (ห้ามให้ local ของคนก่อนชนะเงียบๆ)
+window.onSyncSessionReady = async function (opts) {
+    opts = opts || {};
+    try { await window._initRestorePromise; } catch (e) { }
+    if (opts.forcePrompt || !window._cloudCompareDone) {
+        await window.syncCompareNow({ forcePrompt: !!opts.forcePrompt, holdOnCancel: !!opts.forcePrompt });
+    }
     window.flushProgressSync(true);
 };
 

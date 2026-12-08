@@ -1028,7 +1028,9 @@ window.manualCloudSync = async function () {
     }
 };
 
-window.checkAndPromptRestoreProgress = async function (sessionKey, forceCloudPrompt) {
+window.checkAndPromptRestoreProgress = function (sessionKey) {
+    // sync.js onSyncSessionReady รอ promise นี้ก่อนเทียบ cloud — กัน Swal ซ้อนกับ prompt กู้คืนตอนเปิดหน้า
+    window._initRestorePromise = (async function () {
     // reload จากการอัปเดตเวอร์ชันแอป (version.js doReload) → กู้คืนเงียบๆ ไม่ต้องถาม
     // กันชุดข้อสอบรีเซ็ตเพราะผู้ใช้เผลอกด "เริ่มใหม่ทั้งหมด" หลังอัปเดต
     let resumeAfterUpdate = false;
@@ -1049,20 +1051,10 @@ window.checkAndPromptRestoreProgress = async function (sessionKey, forceCloudPro
     }
     // Cross-device: เช็ค cloud ก่อน (no-op ถ้าไม่ได้ล็อกอิน) — ถ้า cloud ใหม่กว่าและผู้ใช้ยืนยัน
     // sync.js จะเขียน state ลง IndexedDB แล้วเราโหลดต่อเลยโดยไม่ถามซ้ำ
-    if (typeof window.checkCloudProgress === 'function') {
-        const subjectParam = new URLSearchParams(window.location.search).get('subject') || 'default';
-        // สลับบัญชี → บังคับเทียบกับคลาวด์เสมอ (ไม่งั้น local ของคนก่อนที่ใหม่กว่าจะชนะเงียบๆ ผู้ใช้ใหม่ไม่เห็นความคืบหน้าตัวเอง)
-        const cloudRestored = await window.checkCloudProgress(subjectParam, sessionKey, forceCloudPrompt ? { forcePrompt: true } : undefined);
-        if (cloudRestored === 'restored') {
-            const restored = await window.loadProgressFromCache();
-            if (restored) {
-                window.showQuestion();
-                window.updateProgressHeader();
-                window.showSubmission($('#submission-filter').val());
-                window.bgToast.fire({ icon: 'success', title: 'โหลดความคืบหน้าจากอุปกรณ์อื่นสำเร็จ' });
-                return;
-            }
-        }
+    // (sync.js เช็คธงเริ่มใหม่เอง — มีธงแล้วข้ามการเทียบ อัปโหลดทับได้เลย)
+    if (typeof window.syncCompareNow === 'function') {
+        const cloudRestored = await window.syncCompareNow({});
+        if (cloudRestored === 'restored' && window.APP.currentQuestions.length > 0) return;
     }
     const savedState = await window.getCacheDB(sessionKey);
     if (savedState && savedState.currentQuestionsState && savedState.currentQuestionsState.length > 0) {
@@ -1079,7 +1071,8 @@ window.checkAndPromptRestoreProgress = async function (sessionKey, forceCloudPro
             allowOutsideClick: false
         });
 
-        if (result.isConfirmed) {
+        // ปุ่ม "เริ่มใหม่ทั้งหมด" เท่านั้นที่ล้าง — Swal อื่นเปิดแทรก (เช่นถามรหัสนักศึกษา) ทำให้ prompt นี้ปิดแบบไม่มี dismiss → ทำต่อจากเดิม
+        if (result.isConfirmed || result.dismiss !== Swal.DismissReason.cancel) {
             const success = await window.loadProgressFromCache();
             if (success) {
                 window.showQuestion();
@@ -1088,6 +1081,9 @@ window.checkAndPromptRestoreProgress = async function (sessionKey, forceCloudPro
                 window.bgToast.fire({ icon: 'success', title: 'โหลดข้อมูลเดิมสำเร็จ' });
             }
         } else {
+            if (typeof window.markProgressOverwrite === 'function') {
+                window.markProgressOverwrite(new URLSearchParams(window.location.search).get('subject') || 'default');
+            }
             const db = await window.openDB();
             const transaction = db.transaction("quiz_cache", "readwrite");
             transaction.objectStore("quiz_cache").delete(sessionKey);
@@ -1096,6 +1092,8 @@ window.checkAndPromptRestoreProgress = async function (sessionKey, forceCloudPro
     } else {
         window.updateQuestionSet(true);
     }
+    })();
+    return window._initRestorePromise;
 };
 
 window.initApp = async function () {

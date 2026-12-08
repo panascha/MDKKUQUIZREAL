@@ -311,6 +311,7 @@ window.wrongPickerSaveSets = async function () {
 
 // ── II. Shared loader: ยัด question array ลง currentQuestions แล้วแสดง ─────
 window.studyLoadQuestions = function (qArr) {
+    window.APP.setSource = 'study'; // ชุดนี้เก็บในเครื่องอย่างเดียว ไม่ซิงค์ cloud (sync.js)
     window.APP.currentQuestions = (qArr || []).map(q => ({
         ...q, state: false, select: "", attemptCount: 0, failCount: 0
     }));

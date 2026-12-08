@@ -559,6 +559,7 @@ window.getSampledCategoryOrder = function (catId, pool) {
 // 8. การกรองและเปลี่ยนชุดข้อสอบ (Modified to support both categories and dynamic attribute filters)
 window.updateQuestionSet = function (shouldSort = true, shouldShow = true) {
     window.APP._quizCompletedHandled = false;
+    window.APP.setSource = null; // กลับมาชุดหลัก → ซิงค์ cloud ตามปกติ
 
     const previouslyAnswered = {};
     window.APP.currentQuestions.forEach(q => {

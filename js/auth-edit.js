@@ -70,6 +70,7 @@ window.logoutEditModeSilent = function () {
     // จำอีเมลคนล่าสุด + เคลียร์คิวอัปโหลดที่ค้าง กันไปโผล่อัปใต้ token ของคนที่ล็อกอินต่อ
     try { if (window.EDIT_SESSION && window.EDIT_SESSION.email) localStorage.setItem('mdkku_last_user_email', window.EDIT_SESSION.email); } catch (e) { }
     window._progressPending = null;
+    window._cloudCompareDone = false; // ล็อกอินครั้งถัดไปต้องเทียบ cloud ใหม่
     localStorage.removeItem("mdkku_session_token");
     sessionStorage.removeItem("mdkku_edit_session");
     window.EDIT_SESSION = {
@@ -254,6 +255,7 @@ window.handleCredentialResponse = async function (response) {
             var accountSwitched = !!prevUserEmail && prevUserEmail !== res.user.email;
             if (accountSwitched) {
                 window._progressPending = null;
+                window._syncRev = {}; // base rev เป็นของบัญชีก่อน
                 console.log('[sync] Account switched', prevUserEmail, '→', res.user.email, '— clearing local pending, prioritizing cloud');
             }
             try { localStorage.setItem('mdkku_last_user_email', res.user.email); } catch (e) { }
@@ -284,12 +286,8 @@ window.handleCredentialResponse = async function (response) {
                 timer: 2000,
                 showConfirmButton: false
             });
-            if (typeof window.onSyncSessionReady === 'function') window.onSyncSessionReady();
-            // Pull cloud progress after login — user may have progress from another device
-            if (isStudent && typeof window.checkAndPromptRestoreProgress === 'function') {
-                var sp = new URLSearchParams(window.location.search).get('subject') || '';
-                window.checkAndPromptRestoreProgress('session_state_' + (sp || 'default'), accountSwitched);
-            }
+            // ทุก role: เทียบ cloud ก่อนดันของค้างขึ้น (เครื่องที่เพิ่งล็อกอินต้องไม่ทับความคืบหน้าบน cloud)
+            if (typeof window.onSyncSessionReady === 'function') window.onSyncSessionReady({ forcePrompt: accountSwitched });
             // ขอรหัสนักศึกษาหลังป้ายต้อนรับปิด (กันซ้อน Swal) ถ้ายังไม่เคยยืนยัน
             setTimeout(window.promptStudentIdIfNeeded, 2200);
         } else {
@@ -306,6 +304,7 @@ window.logoutEditMode = function () {
     // จำอีเมลคนล่าสุด + เคลียร์คิวอัปโหลดที่ค้าง กันไปโผล่อัปใต้ token ของคนที่ล็อกอินต่อ
     try { if (window.EDIT_SESSION.email) localStorage.setItem('mdkku_last_user_email', window.EDIT_SESSION.email); } catch (e) { }
     window._progressPending = null;
+    window._cloudCompareDone = false; // ล็อกอินครั้งถัดไปต้องเทียบ cloud ใหม่
     localStorage.removeItem("mdkku_session_token");
     sessionStorage.removeItem("mdkku_edit_session");
     window.EDIT_SESSION = {

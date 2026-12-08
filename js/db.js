@@ -89,6 +89,19 @@ window.saveProgressToCache = async function (options) {
         }).get(),
         timestamp: Date.now()
     };
+    // rev ที่ server ออกให้ล่าสุดที่เครื่องนี้ต่อยอดมา (sync.js) — ยังไม่รู้ในหน้านี้ → อ่านจาก state เดิมใน IndexedDB
+    const revs = window._syncRev || (window._syncRev = {});
+    if (revs[subjectParam] === undefined) {
+        const prev = await window.getCacheDB(sessionKey);
+        revs[subjectParam] = (prev && prev.rev) || 0;
+    }
+    // ชุดฝึกข้อผิด/ชุดของฉัน (study-sets.js) → เก็บในเครื่องอย่างเดียว ไม่ซิงค์ cloud
+    // base = 0: กลับไปชุดหลักแล้วอัปโหลด server ต้อง merge ไม่ใช่เขียนทับคำตอบบน cloud
+    if (window.APP.setSource) {
+        state.setSource = window.APP.setSource;
+        revs[subjectParam] = 0;
+    }
+    state.rev = revs[subjectParam];
 
     await window.setCacheDB(sessionKey, state);
     // Cross-device sync: ตั้งธงให้ sync.js อัปโหลดแบบ debounced (no-op ถ้าไม่ได้ล็อกอิน)
@@ -108,6 +121,8 @@ window.loadProgressFromCache = async function () {
     if (!savedState) return false;
 
     try {
+        (window._syncRev || (window._syncRev = {}))[subjectParam] = savedState.rev || 0;
+        window.APP.setSource = savedState.setSource || null;
         window.APP.filterMode = savedState.filterMode || "category";
         window.APP.categoryLimits = savedState.categoryLimits || {};
 

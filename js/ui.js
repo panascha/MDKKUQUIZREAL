@@ -1221,6 +1221,8 @@ window.clearAllCategories = function () {
         confirmButtonColor: '#d33'
     }).then(async (result) => {
         if (result.isConfirmed) {
+            // ล็อกอินอยู่ → หลัง reload อัปโหลดชุดว่างทับ cloud ด้วย (sync.js)
+            if (typeof window.markProgressOverwrite === 'function') window.markProgressOverwrite(subjectParam);
             try {
                 const db = await window.openDB();
                 const transaction = db.transaction("quiz_cache", "readwrite");
