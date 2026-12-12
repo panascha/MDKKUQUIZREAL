@@ -543,7 +543,10 @@
     function banter(kind, cq) {
         var line = pick(BANTER[kind]);
         if (kind === 'load' && cq && Math.random() < 1 / 3 && Array.isArray(cq.category) && typeof window.getCategoryNameById === 'function') {
-            var name = window.getCategoryNameById(cq.category[0]);
+            // ห้ามบอกชื่อหัวข้อเลคเชอร์ก่อนตอบ — เลือกหมวดแรกที่ไม่ใช่สปอยล์แทน category[0]
+            var revealed = window.isQuestionTopicRevealed && window.isQuestionTopicRevealed(cq);
+            var safeCat = cq.category.find(function (c) { return revealed || !(window.isHiddenSpoilerCategory && window.isHiddenSpoilerCategory(c)); });
+            var name = safeCat ? window.getCategoryNameById(safeCat) : '';
             if (name) line = 'ข้อนี้หมวด "' + esc(name) + '" นะ จัดไป!';
         }
         window.showMascotBubble(line, { auto: true, hintBtn: kind === 'load' });

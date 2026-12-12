@@ -181,6 +181,11 @@ try {
     window.APP.meqMode = localStorage.getItem('mdkku_meq_mode') === '1';
 } catch (e) { }
 
+// 8. แสดงหัวข้อเลคเชอร์ก่อนตอบ (ปุ่มข้าง #categoryquestion) — ค่าเริ่มต้นปิด (ซ่อน)
+try {
+    window.APP.showLectureCats = localStorage.getItem('mdkku_show_lecture_cats') === '1';
+} catch (e) { }
+
 // 8. ค่าคงที่ระบบข้อสอบคล้ายกัน (Similar Questions — js/similar.js)
 window.SIMILAR_MIN_SHARED = 6;       // panel: ต้องมี token ร่วมกันอย่างน้อยกี่คำถึงนับว่า "คล้าย"
 window.SIMILAR_MIN_OVERLAP = 0.65;  // panel: และ shared / min(|A|,|B|) >= 0.65— กันข้อยาวๆ match กันเองด้วยคำทั่วไป

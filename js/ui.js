@@ -63,6 +63,17 @@ window.extractExamType = function (groupName) {
     return m ? m[1] : null;
 };
 
+// หมวดที่บอกใบ้เนื้อหาข้อ (เลคเชอร์ / by AI / Extracted) — ซ่อนก่อนตอบ (quiz-core.js renderQuestionCategoryHeader)
+// จำแนกต่อ categoryId ไม่ใช้ตำแหน่งใน q.category — หมวดชุดข้อสอบ (extractExamType เจอ) ไม่นับเป็นสปอยล์เสมอ
+window.isSpoilerCategory = function (catId) {
+    const name = window.getCategoryNameById(catId) || '';
+    const s = (catId + ' ' + name).toUpperCase();
+    // by AI / Extracted ก่อน — ชื่อหัวข้ออย่าง "Rational lab use" ทำให้ extractExamType เข้าใจผิดว่าเป็น LAB
+    if (s.includes('BY AI') || s.includes('EXTRACTED')) return true;
+    if (window.extractExamType(catId) || window.extractExamType(name)) return false;
+    return window.isLectureCategory(catId) || window.stripElective(s).includes('LEC');
+};
+
 // สกัดชื่อ discipline จาก categoryId — ใช้แยก "by AI" ตามกลุ่มวิชา
 // คืน "" ถ้าไม่เจอ discipline token ในส่วนใดส่วนหนึ่งของ categoryId
 window.extractDisciplineFromCategory = function (catId) {

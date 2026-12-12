@@ -130,6 +130,62 @@ window.renderSourcePdfLinks = function (q) {
     if ($box.children().length) $box.css('display', 'flex');
 };
 
+// หัวข้อเลคเชอร์เปิดเผยได้เมื่อ: ตอบแล้ว / โหมด Screening / ผู้ใช้เปิดปุ่มแสดงหัวข้อ
+window.isQuestionTopicRevealed = function (q) {
+    return !!(q && q.state) || !!window.APP.isShowingAllAnswers || !!window.APP.showLectureCats;
+};
+
+// หมวดของข้อที่ต้องซ่อน — ยกเว้นเมื่อผู้ใช้เลือกฝึกเฉพาะหมวดนั้นหมวดเดียว (รู้หัวข้ออยู่แล้ว)
+window.isHiddenSpoilerCategory = function (catId) {
+    if (!window.isSpoilerCategory(catId)) return false;
+    const checked = $('input[type="checkbox"][name="category"]:checked').map(function () { return this.value; }).get();
+    return !(checked.length === 1 && checked[0] === catId);
+};
+
+// วาดเฉพาะหัวข้อ #categoryquestion + ปุ่มซ่อน/แสดง — ไม่มีผลข้างเคียงของ showQuestion (ไม่สลับตัวเลือก / ไม่ fetch)
+window.renderQuestionCategoryHeader = function () {
+    const q = window.APP.current_question;
+    if (!q) return;
+    const cats = Array.isArray(q.category) ? q.category : [q.category];
+    const revealed = window.isQuestionTopicRevealed(q);
+    let hasSpoiler = false;
+    let categoryName = "";
+    cats.forEach((catId, i) => {
+        const catObj = window.APP.globalStructure.category.find(c => c.categoryId === catId);
+        if (!catObj) return;
+        const spoiler = window.isHiddenSpoilerCategory(catId);
+        if (spoiler) hasSpoiler = true;
+        const label = (spoiler && !revealed)
+            ? '<span class="cat-masked">•••• (ซ่อนหัวข้อเลคเชอร์)</span>'
+            : window.formatCategoryDisplayName(catId, catObj.categoryName);
+        categoryName += (categoryName ? "<br>" : "") + (i + 1) + ". " + label;
+    });
+    $('#categoryquestion').html(categoryName ? `หัวข้อ: <b>${categoryName}</b>` : "หัวข้อ: <b>ไม่ระบุหัวข้อ</b>");
+
+    // ตอบแล้ว/Screening เปิดเผยเองอยู่แล้ว → ซ่อนปุ่ม; ไม่มีหมวดสปอยล์ → ซ่อนปุ่ม
+    const autoRevealed = !!q.state || !!window.APP.isShowingAllAnswers;
+    const on = !!window.APP.showLectureCats;
+    $('#btn-toggle-lecture-cat')
+        .toggle(hasSpoiler && !autoRevealed)
+        .toggleClass('active', on)
+        .attr('aria-pressed', on ? 'true' : 'false')
+        .attr('title', on ? 'ซ่อนหัวข้อเลคเชอร์ก่อนตอบ' : 'แสดงหัวข้อเลคเชอร์')
+        .html(on ? '<i class="fas fa-eye-slash"></i>' : '<i class="fas fa-eye"></i>');
+};
+
+window.toggleLectureCategories = function () {
+    window.APP.showLectureCats = !window.APP.showLectureCats;
+    try { localStorage.setItem('mdkku_show_lecture_cats', window.APP.showLectureCats ? '1' : '0'); } catch (e) { }
+    window.renderQuestionCategoryHeader();
+    // แถบโหวตหัวข้อ: วาดใหม่จาก cache เท่านั้น (ไม่ fetch ซ้ำ)
+    const q = window.APP.current_question;
+    if (q) {
+        $('#vote-notification-bar').empty();
+        const cached = window.APP.pendingVotesCache[q.questionId];
+        if (cached) window.renderVoteNotificationUI(q.questionId, cached);
+    }
+};
+
 window.showQuestion = function (shouldFocus = true) {
     if (!window.APP.currentQuestions.length) return;
 
@@ -172,14 +228,7 @@ window.showQuestion = function (shouldFocus = true) {
         window.fetchPendingReports(window.APP.current_question.questionId);
     }
 
-    let categoryName = "";
-    window.APP.current_question.category.forEach(catId => {
-        const catObj = window.APP.globalStructure.category.find(c => c.categoryId === catId);
-        if (catObj) {
-            categoryName += (categoryName ? "<br>" : "") + (window.APP.current_question.category.indexOf(catId) + 1) + ". " + window.formatCategoryDisplayName(catId, catObj.categoryName);
-        }
-    });
-    $('#categoryquestion').html(categoryName ? `หัวข้อ: <b>${categoryName}</b>` : "หัวข้อ: <b>ไม่ระบุหัวข้อ</b>");
+    window.renderQuestionCategoryHeader();
     window.renderSourcePdfLinks(window.APP.current_question);
     $('#btn-copy-question-ai').show();
     $('#question').html(window.APP.current_question.problem ? (window.renderProblemHtml ? window.renderProblemHtml(window.APP.current_question.problem) : window.APP.current_question.problem.replace(/\n/g, '<br>')) : "");

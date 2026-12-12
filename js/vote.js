@@ -185,6 +185,8 @@ window.renderVoteNotificationUI = function (questionId, data, isInitialLoad = tr
     }, { count: -1, categoryId: null, status: null });
 
     if (!topVote.categoryId) return;
+    // ข้อเสนอหัวข้อเลคเชอร์เป็นสปอยล์ — ไม่แสดงจนกว่าจะตอบ/Screening/เปิดปุ่มแสดงหัวข้อ (showQuestion วาดใหม่หลังตอบ)
+    if (!window.isQuestionTopicRevealed(window.APP.current_question) && window.isHiddenSpoilerCategory(topVote.categoryId)) return;
 
     const categoryName = window.getCategoryNameById(topVote.categoryId);
     const currentCount = parseInt(topVote.count) || 0;
