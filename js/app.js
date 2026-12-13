@@ -368,6 +368,7 @@ window.isUserBusy = function () {
     if ($('#quiz-edit-modal').is(':visible')) return true;
     if ($('#reviews-drawer').is(':visible')) return true;
     if ($('#submit-review-modal').is(':visible')) return true;
+    if ($('.qu-modal').length && typeof Swal !== 'undefined' && Swal.isVisible()) return true;   // กำลังอ่านข้อที่ถูกแก้ — bgToast (Swal.mixin) จะปิด modal
 
     var currentQ = window.APP.currentQuestions[window.APP.questionIndex];
     if (currentQ && !currentQ.state) return true;
@@ -605,8 +606,10 @@ window._showPendingBadge = function (count) {
             if (!isBlocked) {
                 $badge.html('<i class="fas fa-spinner fa-spin"></i> กำลังดึงข้อมูล...').css('pointer-events', 'none');
                 setTimeout(function () {
-                    window.applyPendingUpdates();
+                    window.applyPendingUpdates();   // คิวว่างก็ไม่เป็นไร (return ทันที)
                     $badge.fadeOut(300, function () { $(this).remove(); });
+                    // merge เขียน question_updates_log ไปแล้วตอน sync ⇒ เปิดดูได้เลยว่าข้อไหนถูกแก้
+                    if (typeof window.openQuestionUpdatesModal === 'function') window.openQuestionUpdatesModal();
                 }, 100);
             } else {
                 // แจ้งเตือนผู้ใช้ให้ปิดหน้าต่างย่อย (Modal) ที่ทำงานค้างอยู่ก่อนเพื่อความปลอดภัยของระบบ

@@ -294,6 +294,7 @@ window.mergeChangedQuestionsToCache = async function (changedQuestions, subject)
     }
 
     var added = 0, updated = 0, removed = {};
+    var updatePairs = [];   // {old,new} ก่อนเขียนทับ → question-updates.js (ข้อสอบที่ถูกแก้ไข)
 
     changedQuestions.forEach(function (newQ) {
         // แถวจาก Supabase v_questions_delta ที่ถูกลบอ่อน (deletedAt ไม่ null) ⇒ ทิ้งจาก cache ห้าม merge เป็นข้อปกติ
@@ -312,6 +313,7 @@ window.mergeChangedQuestionsToCache = async function (changedQuestions, subject)
             // (sortCurrentQuestions เทียบ a._originalIndex - b._originalIndex) จะได้ NaN แล้วลำดับพัง
             var idx = qMap[newQ.questionId];
             newQ._originalIndex = (questions[idx]._originalIndex !== undefined) ? questions[idx]._originalIndex : idx;
+            updatePairs.push({ old: questions[idx], new: newQ });
             questions[idx] = newQ;
             updated++;
         } else {
@@ -328,6 +330,12 @@ window.mergeChangedQuestionsToCache = async function (changedQuestions, subject)
         ? questions.filter(function (q) { return !removed[q.questionId]; })
         : questions;
     await window.setCacheDB(cacheKey, existingCache);
+
+    // บันทึกหลัง cache เขียนสำเร็จ ; ล้ม = แค่ไม่มีประวัติ ห้ามทำ merge พัง
+    if (updatePairs.length && typeof window.recordQuestionUpdates === 'function') {
+        try { await window.recordQuestionUpdates(updatePairs, subject); }
+        catch (e) { console.warn('[QuestionUpdates] record failed:', e); }
+    }
 
     console.log('[Sync] Cache merged: +' + added + ' new, ~' + updated + ' updated, -' + removedCount + ' removed');
     return { added: added, updated: updated, removed: removedCount };

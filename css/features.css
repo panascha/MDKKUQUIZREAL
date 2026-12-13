@@ -1324,3 +1324,29 @@ body.chatbot-open #chatbot-fab {
 .et-convert { margin: 0; padding: 2px 10px; min-height: 0; font-size: 0.8rem; }
 .ec-list { max-height: 55vh; overflow-y: auto; text-align: left; }
 .ec-row { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-bottom: 1px solid var(--color-border-soft); font-size: 0.88rem; }
+
+/* ── ข้อที่ถูกแก้ (js/question-updates.js) ── */
+.qu-modal { max-height: 65vh; overflow-y: auto; text-align: left; font-size: 0.9rem; }
+.qu-none { color: var(--color-text-muted); text-align: center; }
+.qu-run { margin-bottom: 14px; }
+.qu-run-head { font-weight: 700; color: var(--color-text-muted); font-size: 0.8rem; padding: 4px 0; border-bottom: 1px solid var(--color-border-soft); margin-bottom: 6px; }
+.qu-entry { border: 1px solid var(--color-border-soft); border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+.qu-own { border-left: 4px solid var(--color-primary); }
+.qu-now-right { border-left-color: var(--color-correct); }
+.qu-now-wrong { border-left-color: #e05252; }
+.qu-head { margin-bottom: 4px; word-break: break-all; }
+.qu-flag { display: inline-block; font-size: 0.75rem; padding: 1px 8px; border-radius: 10px; background: var(--color-primary-pale); color: var(--color-text); }
+.qu-now-right .qu-flag { background: var(--color-correct-bg); }
+.qu-now-wrong .qu-flag { background: rgba(224, 82, 82, 0.15); }
+.qu-field { margin-top: 6px; }
+.qu-label { font-size: 0.75rem; font-weight: 700; color: var(--color-text-muted); }
+.qu-old, .qu-new { padding: 4px 6px; border-radius: 6px; margin-top: 2px; overflow-wrap: anywhere; }
+.qu-old { background: rgba(224, 82, 82, 0.08); }
+.qu-new { background: rgba(60, 170, 90, 0.10); }
+.qu-tag { font-size: 0.7rem; font-weight: 700; margin-right: 6px; display: inline-block; }
+.qu-answer { font-weight: 700; }
+.qu-old p, .qu-new p, .qu-list p { margin: 2px 0; }
+.qu-list { margin: 2px 0 0 18px; padding: 0; }
+.qu-img { max-width: 140px; max-height: 110px; margin: 2px 4px 2px 0; border-radius: 4px; vertical-align: top; }
+.qu-svg, .qu-empty { color: var(--color-text-muted); font-style: italic; }
+.qu-collapse summary { cursor: pointer; color: var(--color-primary); font-weight: 600; padding: 4px 0; }
