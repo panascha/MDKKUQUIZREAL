@@ -997,6 +997,16 @@ window.saveEditChanges = async function () {
 
                 await window.syncQuestionsToCache();
 
+                // ข้อสอบที่ถูกแก้ไข: cache ถูกเขียนค่าใหม่แล้ว ⇒ sync รอบหน้าจะเห็น old===new และไม่บันทึก ต้องบันทึกที่นี่เอง
+                // ล้ม = แค่ไม่มีประวัติ ห้ามทำการบันทึกข้อสอบพัง
+                const savedQ = window.APP.allQuestions.find(q => q.questionId === qId);
+                if (preEditSnapshot && savedQ && typeof window.recordQuestionUpdates === 'function') {
+                    try {
+                        await window.recordQuestionUpdates([{ old: preEditSnapshot, new: savedQ }],
+                            new URLSearchParams(window.location.search).get('subject') || '');
+                    } catch (e) { console.warn('[QuestionUpdates] record (own edit) failed:', e); }
+                }
+
                 // เดิม updateQuestionSet() ทำสามอย่างนี้ให้ตอนท้าย — เลิกเรียกแล้วต้องทำเอง ไม่งั้นพฤติกรรมเดิมหาย
                 // (ไม่ต้อง saveProgressToCache เพราะ session state เก็บแค่ questionId/state/select ซึ่งการแก้เนื้อหาข้อไม่ได้เปลี่ยน)
                 window.APP.score = window.APP.currentQuestions.filter(q => q.state && q.select === q.answer).length;
