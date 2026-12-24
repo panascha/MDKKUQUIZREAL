@@ -168,6 +168,10 @@ window.APP = {
     meqMode: false,
     // จำนวนข้อที่สุ่มต่อหมวด (SSOT) — { categoryId: number } ; ไม่มีคีย์ = เอาทั้งหมดของหมวดนั้น
     categoryLimits: {},
+    // หมวดเลกเชอร์รวมข้อ "by AI" ด้วยไหม — ปิดไว้ก่อน (ข้อ AI มีแท็บของตัวเอง)
+    includeLecAi: false,
+    // categoryId ที่อยู่ในแท็บเลกเชอร์ — renderAccordionUI เป็นคนเติม
+    lectureCatIds: new Set(),
     // ลำดับตัวเลือกที่สุ่มไว้แล้วต่อ questionId — { qid: { sig, order, allowed } } ; อยู่ในหน่วยความจำอย่างเดียว (ไม่บันทึกลง IndexedDB)
     _choiceOrderByQid: {},
     // Scratchpad — เปิดให้วาดด้วยนิ้วได้ (ปกติรับเฉพาะปากกา Apple Pencil เพื่อไม่ให้ชนกับการเลื่อนจอ)

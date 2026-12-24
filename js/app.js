@@ -436,7 +436,7 @@ window.applyPendingUpdates = function () {
                     return this.value;
                 }).get();
                 if (selectedCategoryIds.length > 0) {
-                    matchesActiveFilter = newQ.category.some(function (c) { return selectedCategoryIds.indexOf(c) !== -1; });
+                    matchesActiveFilter = selectedCategoryIds.some(function (c) { return window.isInCategoryPool(newQ, c); });
                 }
             }
             if (matchesActiveFilter) {

@@ -563,13 +563,35 @@ window.fisherYates = function (arr) {
     return arr;
 };
 
+window.isAiQuestion = function (q) {
+    return [].concat(q.category || []).some(c => /by[ _]ai/i.test(c));
+};
+
+// ข้อ q นับเป็นของหมวด catId ไหม — ข้อ AI ในหมวดเลกเชอร์นับเฉพาะตอนเปิด includeLecAi
+window.isInCategoryPool = function (q, catId, includeLecAi = window.APP.includeLecAi) {
+    if (![].concat(q.category || []).includes(catId)) return false;
+    return includeLecAi || !window.APP.lectureCatIds.has(catId) || !window.isAiQuestion(q);
+};
+
+// ข้อใน list ที่จะหลุดจากชุดถ้าปิด includeLecAi (เข้าชุดมาทางหมวดเลกเชอร์ทางเดียว)
+window.getLecAiOnlyQuestions = function (list) {
+    if (window.APP.filterMode !== 'category') return [];
+    const selected = $('input[type="checkbox"][name="category"]:checked').map(function () { return this.value; }).get();
+    return list.filter(q =>
+        selected.some(c => window.isInCategoryPool(q, c, true)) &&
+        !selected.some(c => window.isInCategoryPool(q, c, false)));
+};
+
+// กู้คืน session/รหัสแชร์: ชุดที่มีข้อ AI จากหมวดเลกเชอร์อยู่แล้วต้องเปิดตัวเลือกไว้ ไม่งั้นคำตอบหายตอนติ๊กหมวดครั้งถัดไป
+window.restoreLecAiFlag = function (questionIds, saved) {
+    const ids = new Set(questionIds);
+    window.APP.includeLecAi = saved === true ||
+        window.getLecAiOnlyQuestions(window.APP.allQuestions.filter(q => ids.has(q.questionId))).length > 0;
+};
+
 // คำถามทั้งหมดของหมวดหนึ่ง — ต้องนับแบบเดียวกับ badge ใน renderAccordionUI
 window.getCategoryPool = function (catId) {
-    return window.APP.allQuestions.filter(q => {
-        if (!q.category) return false;
-        const cats = Array.isArray(q.category) ? q.category : [q.category];
-        return cats.includes(catId);
-    });
+    return window.APP.allQuestions.filter(q => window.isInCategoryPool(q, catId));
 };
 
 // อ่านลิมิตของหมวดจาก SSOT — ไม่มี/ไม่ถูกต้อง = เอาทั้งหมด, และไม่เกินจำนวนที่มีจริง

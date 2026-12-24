@@ -496,9 +496,11 @@ window.renderAccordionUI = function (data) {
             const cats = Array.isArray(q.category) ? q.category : [q.category];
             const realCats = cats.filter(c => c && c !== 'Uncategorized');
             const isSplit = realCats.length > 1;
+            const isAi = window.isAiQuestion(q);
             realCats.forEach(catId => {
-                if (!categoryStats[catId]) categoryStats[catId] = { total: 0, split: 0 };
+                if (!categoryStats[catId]) categoryStats[catId] = { total: 0, split: 0, ai: 0 };
                 categoryStats[catId].total++;
+                if (isAi) categoryStats[catId].ai++;
                 if (isSplit) categoryStats[catId].split++;
             });
         });
@@ -528,7 +530,7 @@ window.renderAccordionUI = function (data) {
     }
 
     function buildCategoryButton(category, isExcludedGroup) {
-        const stats = categoryStats[category.categoryId] || { total: 0, split: 0 };
+        const stats = categoryStats[category.categoryId] || { total: 0, split: 0, ai: 0 };
         const colorClass = getCategoryColorClass(category.categoryId);
         const displayCount = `(${stats.total} ข้อ)`; // อัปเดตสดเป็น "(20 / 80 ข้อ)" โดย syncCategoryLimitUI เมื่อมี stepper cap
         const catId = category.categoryId;
@@ -536,7 +538,7 @@ window.renderAccordionUI = function (data) {
         const limitVal = window.getCategoryLimit(catId, poolSize); // อ่านจาก SSOT กัน state หายตอนรีเรนเดอร์
 
         return `
-            <div class="category-item" data-cat-id="${catId}">
+            <div class="category-item" data-cat-id="${catId}" data-all="${poolSize}" data-ai="${window.APP.lectureCatIds.has(catId) ? stats.ai : 0}">
                 <label class="category-label">
                     <input type="checkbox" name="category" id="cat-${catId}" data-category-id="${catId}" value="${catId}" style="display: none;">
                     <span class="toggle-button ${colorClass}">${window.formatCategoryDisplayName(catId, category.categoryName, { context: 'button' })} <span class="cat-count" data-total="${poolSize}">${displayCount}</span></span>
@@ -577,7 +579,7 @@ window.renderAccordionUI = function (data) {
         let rotPill = '';
         if (categories.length) {
             const n = categories.reduce((s, c) => s + (categoryStats[c.categoryId] ? categoryStats[c.categoryId].total : 0), 0);
-            rotPill = `<div class="rot-all-wrap"><button type="button" class="rot-all-pill"><i class="fas fa-square-check"></i> เลือกทั้งหมด (${n} ข้อ)</button></div>`;
+            rotPill = `<div class="rot-all-wrap"><button type="button" class="rot-all-pill"><i class="fas fa-square-check"></i> เลือกทั้งหมด (<span class="rot-all-n">${n}</span> ข้อ)</button></div>`;
         }
         return `
             <details class="accordion-group">
@@ -710,6 +712,14 @@ window.renderAccordionUI = function (data) {
         sgList.some(sg => sg.variant === t.variant) || (t.id === 'mcq' && standaloneAccordions.length > 0));
     const useTabs = nonEmptyTabs.length > 1;
 
+    // ไม่มีแท็บ = ไม่มีที่ให้เปิดตัวเลือก "รวมข้อ AI" → ไม่กรอง
+    window.APP.lectureCatIds = new Set(!useTabs ? [] : sgList.filter(sg => sg.variant === 'lec')
+        .flatMap(sg => sg.accordions.flatMap(a => a.categories.map(c => c.categoryId))));
+    const lecAiCount = (window.APP.allQuestions || []).filter(q => window.isAiQuestion(q) &&
+        [].concat(q.category).some(c => window.APP.lectureCatIds.has(c))).length;
+    const lecAiToggle = lecAiCount === 0 ? '' : `
+        <label class="lec-ai-label"><input type="checkbox" id="lec-ai-toggle"> รวมข้อ AI (${lecAiCount} ข้อ)</label>`;
+
     // dropWrapper = แท็บ 📖/🤖 ไม่ต้องมีกล่อง wrapper (ชื่อแท็บบอกอยู่แล้ว) → render accordion ตรงๆ
     function renderSuperGroup(sg, dropWrapper) {
         if (sg.accordions.length === 1 || dropWrapper) {
@@ -768,7 +778,7 @@ window.renderAccordionUI = function (data) {
                 .map(sg => renderSuperGroup(sg, t.id !== 'mcq')).join('') + (t.id === 'mcq' ? standaloneHtml : '');
             $container.append(`
                 <div class="sel-tab-panel${t.id === activeId ? ' active' : ''}" data-tab="${t.id}" role="tabpanel">
-                    <div class="sel-tab-tools"><button type="button" class="sel-tab-toggle">เลือกทั้งหมดในแท็บนี้</button></div>
+                    <div class="sel-tab-tools"><button type="button" class="sel-tab-toggle">เลือกทั้งหมดในแท็บนี้</button>${t.id === 'lec' ? lecAiToggle : ''}</div>
                     ${inner}
                 </div>`);
         });
@@ -837,12 +847,19 @@ window.setCategoryLimit = function (catId, value, max) {
 
 // ซิงค์ DOM ให้ตรงกับ SSOT — โชว์ stepper เฉพาะหัวข้อที่ติ๊กไว้
 window.syncCategoryLimitUI = function () {
+    $('#lec-ai-toggle').prop('checked', window.APP.includeLecAi);
+
     $('#dynamic-accordion-area .category-item').each(function () {
         const $item = $(this);
         const $stepper = $item.find('.limit-stepper');
         const isChecked = $item.find('input[name="category"]').prop('checked');
 
         $stepper.toggle(!!isChecked);
+
+        // จำนวนข้อของหมวดเลกเชอร์ขึ้นกับตัวเลือก "รวมข้อ AI"
+        const pool = (+$item.attr('data-all') || 0) - (window.APP.includeLecAi ? 0 : (+$item.attr('data-ai') || 0));
+        $item.find('.cat-count').attr('data-total', pool);
+        $stepper.attr('data-max', pool).find('.lim-max').text('/' + pool);
 
         // badge นับข้อ: "(80 ข้อ)" / stepper cap ต่ำกว่า pool → "(20 / 80 ข้อ)"
         const $count = $item.find('.cat-count');
@@ -856,7 +873,13 @@ window.syncCategoryLimitUI = function () {
         const max = parseInt($stepper.attr('data-max'), 10) || 0;
         // แสดงค่า raw จาก SSOT (อาจเป็น % string) กัน % กลายเป็น NaN — getCategoryLimit ใช้ resolve value
         var rawVal = (window.APP.categoryLimits || {})[catId];
-        $stepper.find('.lim-input').val(rawVal != null ? String(rawVal) : window.getCategoryLimit(catId, max));
+        $stepper.find('.lim-input').val(String(rawVal).endsWith('%') ? String(rawVal) : window.getCategoryLimit(catId, max));
+    });
+
+    $('#dynamic-accordion-area .accordion-group').each(function () {
+        let n = 0;
+        $(this).find('.cat-count').each(function () { n += +$(this).attr('data-total') || 0; });
+        $(this).find('.rot-all-n').text(n);
     });
 };
 
@@ -909,6 +932,36 @@ window.bindCategoryLimitHandlers = function () {
         window.updateSuperGroupBadges(); // sync ป้ายปุ่ม toggle ของแท็บ
     });
 
+    $area.on('change', '#lec-ai-toggle', function () {
+        const on = this.checked;
+        const apply = () => {
+            window.APP.includeLecAi = on;
+            // ล้างลำดับสุ่มของหมวดเลกเชอร์ (คงข้อที่ตอบแล้วไว้หัวแถว) ไม่งั้นข้อ AI ไปต่อท้ายและโดนลิมิตตัดทิ้งหมด
+            const answered = new Set((window.APP.currentQuestions || []).filter(q => q.state).map(q => q.questionId));
+            const order = window._catSampleOrder || {};
+            window.APP.lectureCatIds.forEach(c => { if (order[c]) order[c] = order[c].filter(id => answered.has(id)); });
+            window.syncCategoryLimitUI();
+            // ไม่ได้ติ๊กหมวดเลกเชอร์อยู่ = ชุดข้อสอบไม่เปลี่ยน ไม่ต้องสุ่มใหม่
+            const lecPicked = $('input[name="category"]:checked').get().some(el => window.APP.lectureCatIds.has(el.value));
+            if (lecPicked) {
+                window.updateQuestionSet();
+                window.updateSelectionBar();
+            } else {
+                window.saveProgressToCache();
+            }
+        };
+        const lost = on ? 0 : window.getLecAiOnlyQuestions((window.APP.currentQuestions || []).filter(q => q.state)).length;
+        if (lost === 0) { apply(); return; }
+        Swal.fire({
+            title: 'เอาข้อ AI ออก?',
+            text: `จะมี ${lost} ข้อที่ทำไปแล้วหลุดออกจากชุดข้อสอบปัจจุบัน`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'เอาออก',
+            cancelButtonText: 'ยกเลิก'
+        }).then(r => { if (r.isConfirmed) apply(); else window.syncCategoryLimitUI(); });
+    });
+
     // เลือกทั้งหมด/ล้างเฉพาะแท็บนี้ — ไม่แตะ categoryLimits/stepper/preset; change เดียวพอ
     $area.on('click', '.sel-tab-toggle', function () {
         const $panel = $(this).closest('.sel-tab-panel');
@@ -927,8 +980,7 @@ window.bindCategoryLimitHandlers = function () {
         if (remaining.size > 0) {
             (window.APP.currentQuestions || []).forEach(q => {
                 if (!q.state) return;
-                const cats = Array.isArray(q.category) ? q.category : [q.category];
-                if (!cats.some(c => remaining.has(c))) lost++;
+                if (![...remaining].some(c => window.isInCategoryPool(q, c))) lost++;
             });
         }
         const doClear = () => {
@@ -1524,6 +1576,7 @@ $(function () {
 
             // รหัสแชร์ไม่ได้เก็บลิมิตต่อหมวด — ต้องปลดลิมิตก่อน ไม่งั้นข้อใน state.order หายไปบางส่วน
             window.APP.categoryLimits = {};
+            window.restoreLecAiFlag(state.order);
             window.syncCategoryLimitUI();
 
             window.updateQuestionSet(false);

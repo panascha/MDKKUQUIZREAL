@@ -184,7 +184,18 @@
 }
 .sel-tab-panel { display: none; }
 .sel-tab-panel.active { display: block; }
-.sel-tab-tools { margin-bottom: 8px; }
+.sel-tab-tools { margin-bottom: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.lec-ai-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    color: var(--color-text);
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+.lec-ai-label input { width: 20px; height: 20px; margin: 0; cursor: pointer; }
 .sel-tab-toggle {
     min-height: 44px;
     padding: 6px 14px;

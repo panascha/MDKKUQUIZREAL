@@ -64,6 +64,7 @@ window.saveProgressToCache = async function (options) {
         isFastMode: window.APP.isFastMode,
         filterMode: window.APP.filterMode || "category", // บันทึกสถานะโหมดตัวกรอง
         categoryLimits: { ...(window.APP.categoryLimits || {}) }, // จำนวนข้อที่สุ่มต่อหมวด
+        includeLecAi: window.APP.includeLecAi,
         currentQuestionsState: window.APP.currentQuestions.map(q => ({
             questionId: q.questionId,
             state: q.state,
@@ -136,6 +137,8 @@ window.loadProgressFromCache = async function () {
                 }
             });
         }
+
+        window.restoreLecAiFlag(savedState.currentQuestionsState.map(q => q.questionId), savedState.includeLecAi);
 
         // ซิงค์ stepper จำนวนข้อต่อหมวดให้ตรงกับค่าที่กู้คืนมา (ต้องทำหลังคืนค่า checkbox)
         if (typeof window.syncCategoryLimitUI === 'function') window.syncCategoryLimitUI();
