@@ -561,7 +561,7 @@ window.populateSimilarLectureFilter = function () {
         .map((cat, ci) => ({ cat, ci, n: window.similarCatRepeatCount(cat) }))
         .filter(x => x.n > 0)
         .sort((a, b) => b.n - a.n)
-        .map(x => `<option value="${x.cat.catId}">${x.cat.catName} (${x.n})</option>`)
+        .map(x => `<option value="${window.escHtml(x.cat.catId)}">${x.cat.catName} (${x.n})</option>`)
         .join('');
     $('#similar-report-lecture-filter').html(`<option value="">ทุกหัวข้อ</option>${opts}`).val(prev);
 };
@@ -577,7 +577,7 @@ window.renderSimilarReportChart = function () {
     const max = rows[0].count;
     const bars = rows.map(r => `
         <div class="chart-row">
-            <span class="chart-label" title="${r.name}">${r.name}</span>
+            <span class="chart-label" title="${window.escHtml(r.name)}">${r.name}</span>
             <div class="chart-bar-track"><div class="chart-bar" style="width:${(r.count / max * 100).toFixed(1)}%"></div></div>
             <span class="chart-val">${r.count}</span>
         </div>`).join('');
@@ -912,18 +912,12 @@ window.similarCopyFallback = function (text, done) {
 // ── VI. Wiring ─────────────────────────────────────────────
 
 // Hook showQuestion: วาด/ซ่อนแผงทุกครั้งที่เรนเดอร์ข้อ (decorator pattern เดียวกับ meq.js)
-(function () {
-    var _orig = window.showQuestion;
-    if (typeof _orig !== 'function') {
-        console.warn('[Similar] window.showQuestion not found at hook time — similar panel will not render');
-        return;
-    }
-    window.showQuestion = function (shouldFocus) {
-        _orig.call(this, shouldFocus);
+window.addHook('showQuestion', {
+    after: function (args) {
         window.renderHighYieldStamp();
         window.renderSimilarPanel();
-    };
-})();
+    }
+});
 
 $(function () {
     // Cram filter: ติ๊ก → โหลด (chunked) → นับ N → สร้างชุดใหม่; เอาติ๊กออก → สร้างชุดใหม่ทันที

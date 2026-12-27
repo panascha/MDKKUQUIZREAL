@@ -207,7 +207,7 @@ window._populatePendingLectureFilter = function () {
     });
     var prev = window._pendingReportsUI.lecture || '';
     var opts = Object.keys(seen).sort(function (a, b) { return String(seen[a]).localeCompare(String(seen[b])); })
-        .map(function (id) { return '<option value="' + id + '">' + seen[id] + '</option>'; }).join('');
+        .map(function (id) { return '<option value="' + window.escHtml(id) + '">' + seen[id] + '</option>'; }).join('');
     var $sel = $('#pending-reports-lecture');
     $sel.html('<option value="">ทุกหัวข้อ</option>' + opts).val(prev);
     if (!$sel.val()) window._pendingReportsUI.lecture = ''; // ค่าเดิมไม่มีแล้ว → ทั้งหมด
@@ -232,7 +232,7 @@ window._buildPendingDisputes = function (data) {
         var isUrl = key && (key.indexOf('http') === 0 || key.indexOf('<svg') === 0);
         return {
             key: key,
-            display: isUrl ? '[รูปภาพ]' : (key || '-'),
+            display: isUrl ? '[รูปภาพ]' : window.escHtml(key || '-'), // HTML พร้อมแสดง
             rep: rep,
             count: rep.voteCount,
             total: total,
@@ -284,7 +284,7 @@ window._renderPendingReportItems = function () {
     if (kw) rows = rows.filter(function (r) {
         if (String(r.q.problem || '').toLowerCase().indexOf(kw) >= 0) return true;
         return r.disputes.some(function (d) {
-            return d.display.toLowerCase().indexOf(kw) >= 0 || String(d.reportDetail).toLowerCase().indexOf(kw) >= 0;
+            return String(d.key).toLowerCase().indexOf(kw) >= 0 || String(d.reportDetail).toLowerCase().indexOf(kw) >= 0;
         });
     });
 
@@ -318,9 +318,9 @@ window._buildPendingCompactCard = function (r, n) {
     var votedTag = lead.voted ? '<span style="color:#16a34a;"><i class="fas fa-check"></i></span>' : '';
     var quickBtn = lead.voted
         ? '<span style="font-size:0.85rem; color:#16a34a; font-weight:700; padding:6px 8px; white-space:nowrap;"><i class="fas fa-check"></i> โหวตแล้ว</span>'
-        : '<button class="btn-pending-report-vote" data-timestamp="' + lead.rep.timestamp + '" data-delta="1" data-qid="' + q.questionId + '" title="เห็นด้วยกับเฉลยที่เสนอ" style="padding:6px 12px; border-radius:16px; border:none; background:#22c55e; color:#fff; font-weight:700; cursor:pointer;">+1</button>';
+        : '<button class="btn-pending-report-vote" data-timestamp="' + window.escHtml(lead.rep.timestamp) + '" data-delta="1" data-qid="' + window.escHtml(q.questionId) + '" title="เห็นด้วยกับเฉลยที่เสนอ" style="padding:6px 12px; border-radius:16px; border:none; background:#22c55e; color:#fff; font-weight:700; cursor:pointer;">+1</button>';
 
-    var $card = $('<div class="pending-report-card" data-qid="' + q.questionId + '" style="margin-bottom:10px; border:1px solid var(--color-border-soft,#e5e7eb); border-radius:10px; overflow:hidden; background:var(--color-surface,#fff);"></div>');
+    var $card = $('<div class="pending-report-card" data-qid="' + window.escHtml(q.questionId) + '" style="margin-bottom:10px; border:1px solid var(--color-border-soft,#e5e7eb); border-radius:10px; overflow:hidden; background:var(--color-surface,#fff);"></div>');
     $card.html(
         '<div class="pr-compact" style="display:flex; align-items:center; gap:10px; padding:10px 12px; cursor:pointer;">' +
           '<div style="flex:0 0 auto; font-weight:800; color:#9b1c1c; min-width:26px;">#' + n + '</div>' +
@@ -382,16 +382,16 @@ window.buildPendingDisputeBlock = function (questionId, data) {
         var votedTag = d.voted ? '<span style="margin-left:8px; color:#16a34a; font-weight:700;"><i class="fas fa-check"></i> โหวตแล้ว</span>' : '';
         var dupNote = d.tickets > 1 ? '<span style="margin-left:8px; font-size:0.8rem; color:#6b7280;">(รวม ' + d.total + ' โหวตจาก ' + d.tickets + ' ตั๋วซ้ำ)</span>' : '';
         return '' +
-            '<div class="pending-dispute-row" data-timestamp="' + ts + '" style="margin:10px 0 0; padding:12px; background:#fff8f8; border-radius:8px; border-left:4px solid #e74a3b;">' +
+            '<div class="pending-dispute-row" data-timestamp="' + window.escHtml(ts) + '" style="margin:10px 0 0; padding:12px; background:#fff8f8; border-radius:8px; border-left:4px solid #e74a3b;">' +
               '<div style="font-size:1.1rem; margin-bottom:6px;">เสนอเฉลย: <b>' + d.display + '</b>' +
                 '<span class="pending-vote-count" style="margin-left:8px; padding:2px 8px; background:#6b7280; color:white; border-radius:10px; font-size:0.85rem;"><i class="fas fa-users"></i> ' + d.count + ' โหวต</span>' +
                 dupNote + votedTag +
               '</div>' +
-              (d.reportDetail ? '<div style="font-size:0.9rem; color:#555; margin-bottom:8px;">เหตุผล: ' + d.reportDetail + '</div>' : '') +
+              (d.reportDetail ? '<div style="font-size:0.9rem; color:#555; margin-bottom:8px;">เหตุผล: ' + window.escHtml(d.reportDetail) + '</div>' : '') +
               '<div class="pending-vote-status" style="font-size:0.95rem; margin-bottom:8px;">' + statusText + '</div>' +
               '<div style="display:flex; gap:8px;">' +
-                '<button class="btn-pending-report-vote" data-timestamp="' + ts + '" data-delta="1" data-qid="' + questionId + '"' + (d.voted ? ' disabled' : '') + ' style="padding:6px 16px; border-radius:20px; border:none; background:#22c55e; color:white; cursor:pointer; font-weight:700;' + (d.voted ? ' opacity:0.5; cursor:default;' : '') + '">เห็นด้วย (+1)</button>' +
-                '<button class="btn-pending-report-vote" data-timestamp="' + ts + '" data-delta="-1" data-qid="' + questionId + '"' + (d.voted ? ' disabled' : '') + ' style="padding:6px 16px; border-radius:20px; border:none; background:#dc3545; color:white; cursor:pointer; font-weight:700;' + (d.voted ? ' opacity:0.5; cursor:default;' : '') + '">ไม่เห็นด้วย (-1)</button>' +
+                '<button class="btn-pending-report-vote" data-timestamp="' + window.escHtml(ts) + '" data-delta="1" data-qid="' + window.escHtml(questionId) + '"' + (d.voted ? ' disabled' : '') + ' style="padding:6px 16px; border-radius:20px; border:none; background:#22c55e; color:white; cursor:pointer; font-weight:700;' + (d.voted ? ' opacity:0.5; cursor:default;' : '') + '">เห็นด้วย (+1)</button>' +
+                '<button class="btn-pending-report-vote" data-timestamp="' + window.escHtml(ts) + '" data-delta="-1" data-qid="' + window.escHtml(questionId) + '"' + (d.voted ? ' disabled' : '') + ' style="padding:6px 16px; border-radius:20px; border:none; background:#dc3545; color:white; cursor:pointer; font-weight:700;' + (d.voted ? ' opacity:0.5; cursor:default;' : '') + '">ไม่เห็นด้วย (-1)</button>' +
               '</div>' +
             '</div>';
     }).join('');

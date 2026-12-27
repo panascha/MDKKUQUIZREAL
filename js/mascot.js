@@ -843,24 +843,11 @@
 
     if (!window._mascotHooksInstalled2) {
         window._mascotHooksInstalled2 = true;
-        if (typeof window.showQuestion === 'function') {
-            var origShow = window.showQuestion;
-            window.showQuestion = function () {
-                var r = origShow.apply(this, arguments);
-                try { onQuestionShown(); } catch (e) { }
-                return r;
-            };
-        }
-        if (typeof window.submitQuestion === 'function') {
-            var origSubmit = window.submitQuestion;
-            window.submitQuestion = function () {
-                var cq0 = curQ();
-                var was = !!(cq0 && cq0.state);
-                var r = origSubmit.apply(this, arguments);
-                try { onSubmitted(was); } catch (e) { }
-                return r;
-            };
-        }
+        window.addHook('showQuestion', { after: function () { onQuestionShown(); } });
+        window.addHook('submitQuestion', {
+            before: function () { var q = curQ(); return !!(q && q.state); },
+            after: function (args, wasAnswered) { onSubmitted(wasAnswered); }
+        });
     }
 
     // MEQ reveal: revealMeqChoices (ปุ่มและ Enter/space เรียกผ่านฟังก์ชันนี้)

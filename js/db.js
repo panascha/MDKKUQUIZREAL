@@ -45,7 +45,7 @@ window.getCacheDB = async function (key) {
         const transaction = db.transaction(storeName, "readonly");
         const store = transaction.objectStore(storeName);
         const request = store.get(key);
-        request.onsuccess = (e) => resolve(e.target.result);
+        request.onsuccess = (e) => resolve(window.cleanDeep(e.target.result)); // cache เก่าอาจมีของที่ยังไม่ถูกกรอง
         request.onerror = (e) => reject(e.target.error);
     });
 };

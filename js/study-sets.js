@@ -134,22 +134,6 @@ window.clearWrongHistory = async function (subj) {
     window.bgToast.fire({ icon: 'success', title: 'ล้างประวัติข้อที่เคยผิดแล้ว' });
 };
 
-window.launchWrongPractice = function () {
-    const qs = window.APP.allQuestions || [];
-    if (!qs.length) return;
-    const ids = window.getWrongPracticeQids();
-    if (!ids.length) {
-        Swal.fire('ยังไม่มีข้อที่เคยผิด', 'ตอบผิดข้อไหนก่อน ระบบจะจำไว้ให้ฝึกซ้ำที่นี่', 'info');
-        return;
-    }
-    const byId = {};
-    qs.forEach(q => { byId[String(q.questionId)] = q; });
-    window.APP.filterMode = 'wrong-practice';
-    window.setFilterMode('wrong-practice', true); // อัปเดตหน้าจอตัวกรอง, ไม่ rebuild
-    window.studyLoadQuestions(ids.map(id => byId[String(id)]).filter(Boolean));
-    window.bgToast.fire({ icon: 'success', title: 'โหมดฝึกข้อที่เคยผิด (' + ids.length + ' ข้อ)' });
-};
-
 // ── I-b. Wrong-practice picker: เลือกข้อ/หัวข้อก่อนฝึก หรือบันทึกเป็นชุด ─────
 
 // หัวข้อสำรองสำหรับข้อที่ยังไม่มีหมวดเลคเชอร์
@@ -223,7 +207,7 @@ window.openWrongPicker = function () {
         <div class="study-pick-cat" style="flex-shrink:0;border:1px solid var(--color-border-soft);border-radius:8px;overflow:hidden;margin-bottom:6px;">
             <div class="study-pick-cat-header" style="display:flex;align-items:center;gap:8px;padding:9px 10px;background:var(--color-surface-2);font-weight:700;cursor:pointer;user-select:none;">
                 <i class="fas fa-chevron-down study-pick-cat-arrow" style="font-size:0.8rem;transition:transform 0.2s;transform:rotate(-90deg);color:var(--color-text-muted);"></i>
-                <input type="checkbox" class="wrong-pick-cat-all" data-cat="${catId}" checked style="margin:0;">
+                <input type="checkbox" class="wrong-pick-cat-all" data-cat="${window.escHtml(catId)}" checked style="margin:0;">
                 <span style="flex:1;margin-left:4px;">${grp.catName}</span>
                 <span style="font-size:0.8rem;color:var(--color-text-muted);">${grp.list.length} ข้อ</span>
             </div>
@@ -232,7 +216,7 @@ window.openWrongPicker = function () {
             const fails = (log[String(q.questionId)] || {}).failCount || 0;
             html += `
                 <label style="display:flex;align-items:flex-start;gap:8px;padding:6px;border-radius:6px;cursor:pointer;font-size:0.9rem;">
-                    <input type="checkbox" class="wrong-pick-q" data-cat="${catId}" data-id="${q.questionId}" checked style="margin-top:3px;">
+                    <input type="checkbox" class="wrong-pick-q" data-cat="${window.escHtml(catId)}" data-id="${window.escHtml(q.questionId)}" checked style="margin-top:3px;">
                     <span style="flex:1;">${window.similarYearChip(q)} ${window.similarSnippet(q.problem, 90)} <span style="color:var(--color-text-muted);">(ผิด ${fails} ครั้ง)</span></span>
                 </label>`;
         });
@@ -416,9 +400,9 @@ window.renderMySetsList = function () {
                 <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${window.similarSnippet(s.name, 60)}</div>
                 <div style="font-size:0.8rem;color:var(--color-text-muted);">${s.qids.length} ข้อ · ${new Date(s.createdAt).toLocaleDateString('th-TH')}</div>
             </div>
-            <button class="btn-xs teal my-set-open" data-id="${s.id}"><i class="fas fa-play"></i> เปิด</button>
-            <button class="btn-xs my-set-edit" data-id="${s.id}" style="background:var(--color-surface-2);color:var(--color-text);"><i class="fas fa-pen"></i></button>
-            <button class="btn-xs my-set-delete" data-id="${s.id}" style="background:#fee2e2;color:#b91c1c;"><i class="fas fa-trash"></i></button>
+            <button class="btn-xs teal my-set-open" data-id="${window.escHtml(s.id)}"><i class="fas fa-play"></i> เปิด</button>
+            <button class="btn-xs my-set-edit" data-id="${window.escHtml(s.id)}" style="background:var(--color-surface-2);color:var(--color-text);"><i class="fas fa-pen"></i></button>
+            <button class="btn-xs my-set-delete" data-id="${window.escHtml(s.id)}" style="background:#fee2e2;color:#b91c1c;"><i class="fas fa-trash"></i></button>
         </div>`).join('');
     $list.html(html);
 };
@@ -569,8 +553,8 @@ window.renderSetEditor = function () {
         return `
         <div class="study-editor-row" style="display:flex;align-items:center;gap:8px;padding:8px;border:1px solid var(--color-border-soft);border-radius:8px;">
             <div style="flex:1;min-width:0;font-size:0.92rem;">${yearChip} ${stem}</div>
-            <button class="btn-xs study-swap" data-id="${id}" ${swappable ? '' : 'disabled'} title="${swappable ? 'สลับเป็นข้ออื่นในคลัสเตอร์เดียวกัน' : 'ไม่มีข้ออื่นในคลัสเตอร์'}" style="background:var(--color-surface-2);color:var(--color-text);"><i class="fas fa-random"></i></button>
-            <button class="btn-xs study-remove" data-id="${id}" style="background:#fee2e2;color:#b91c1c;"><i class="fas fa-times"></i></button>
+            <button class="btn-xs study-swap" data-id="${window.escHtml(id)}" ${swappable ? '' : 'disabled'} title="${swappable ? 'สลับเป็นข้ออื่นในคลัสเตอร์เดียวกัน' : 'ไม่มีข้ออื่นในคลัสเตอร์'}" style="background:var(--color-surface-2);color:var(--color-text);"><i class="fas fa-random"></i></button>
+            <button class="btn-xs study-remove" data-id="${window.escHtml(id)}" style="background:#fee2e2;color:#b91c1c;"><i class="fas fa-times"></i></button>
         </div>`;
     }).join('');
     $('#study-editor-body').html(html);
@@ -650,7 +634,7 @@ window.openStudyPicker = function (mode) {
         <div class="study-pick-cat" style="flex-shrink:0;border:1px solid var(--color-border-soft);border-radius:8px;overflow:hidden;margin-bottom:6px;">
             <div class="study-pick-cat-header" style="display:flex;align-items:center;gap:8px;padding:9px 10px;background:var(--color-surface-2);font-weight:700;cursor:pointer;user-select:none;">
                 <i class="fas fa-chevron-down study-pick-cat-arrow" style="font-size:0.8rem;transition:transform 0.2s;transform:rotate(-90deg);color:var(--color-text-muted);"></i>
-                <input type="checkbox" class="study-pick-cat-all" data-cat="${catId}" style="margin:0;">
+                <input type="checkbox" class="study-pick-cat-all" data-cat="${window.escHtml(catId)}" style="margin:0;">
                 <span style="flex:1;margin-left:4px;">${grp.catName}</span>
                 <span style="font-size:0.8rem;color:var(--color-text-muted);">${grp.list.length} คลัสเตอร์</span>
             </div>
@@ -662,7 +646,7 @@ window.openStudyPicker = function (mode) {
             const yrs = (cl.years || []).map(y => `<span class="similar-year-chip">ปี ${y}</span>`).join('');
             html += `
                 <label style="display:flex;align-items:flex-start;gap:8px;padding:6px;border-radius:6px;cursor:pointer;font-size:0.9rem;">
-                    <input type="checkbox" class="study-pick-cluster" data-cat="${catId}" data-key="${key}" style="margin-top:3px;">
+                    <input type="checkbox" class="study-pick-cluster" data-cat="${window.escHtml(catId)}" data-key="${window.escHtml(key)}" style="margin-top:3px;">
                     <span style="flex:1;">${yrs} ${stem} <span style="color:var(--color-text-muted);">(${cl.qids.length} ข้อ)</span></span>
                 </label>`;
         });
@@ -733,27 +717,21 @@ window.studyInstallHooks = function () {
     window._studyHooksInstalled = true;
 
     // บันทึกผลตอบทุกครั้งที่ submit (choke point เดียว, ทุกโหมด)
-    var _origSubmit = window.submitQuestion;
-    if (typeof _origSubmit === 'function') {
-        window.submitQuestion = function () {
-            var wasAnswered = window.APP.current_question && window.APP.current_question.state;
-            _origSubmit.apply(this, arguments);
+    window.addHook('submitQuestion', {
+        before: function () { return window.APP.current_question && window.APP.current_question.state; },
+        after: function (args, wasAnswered) {
             var cq = window.APP.current_question;
             if (!cq || wasAnswered || !cq.state) return; // ข้าม early-return (ตอบแล้ว/ไม่ได้เลือก)
             window.recordAnswerResult(cq.questionId, cq.select === cq.answer);
-        };
-    } else {
-        console.warn('[StudySets] submitQuestion not found — wrong-history logging disabled');
-    }
+        }
+    });
 
     // ออกจากโหมด wrong-practice อัตโนมัติเมื่อผู้ใช้เปลี่ยนตัวกรองจริง
-    var _origUQS = window.updateQuestionSet;
-    if (typeof _origUQS === 'function') {
-        window.updateQuestionSet = function () {
+    window.addHook('updateQuestionSet', {
+        before: function () {
             if (window.APP.filterMode === 'wrong-practice') window.APP.filterMode = 'category';
-            return _origUQS.apply(this, arguments);
-        };
-    }
+        }
+    });
 
     // setFilterMode รู้จักโหมด wrong-practice (กันตกไป branch attribute ตอน reload)
     var _origSFM = window.setFilterMode;
@@ -782,7 +760,7 @@ window.studyInstallHooks = function () {
 $(function () {
     window.studyInstallHooks();
 
-    // Feature B — เปิด picker เลือกข้อ/หัวข้อก่อน (launchWrongPractice ยังอยู่สำหรับฝึกทั้งหมดแบบ headless)
+    // Feature B — เปิด picker เลือกข้อ/หัวข้อก่อน
     $('#wrong-practice-btn').on('click', window.openWrongPicker);
     $('#clear-wrong-history-btn').on('click', function () { window.clearWrongHistory(window.studySubjectKey()); });
     $(document).on('click', '#wrong-picker-close', function () { $('#wrong-picker-overlay').fadeOut(120); });

@@ -169,7 +169,7 @@ window._renderNewCategoryRow = function (selectedCategoryID = null, isDefault = 
 
     let subjectOptions = `<option value="">-- เลือกวิชา --</option>`;
     subjects.forEach(s => {
-        subjectOptions += `<option value="${s}">${s}</option>`;
+        subjectOptions += `<option value="${window.escHtml(s)}">${s}</option>`;
     });
 
     let selectedSubject = '';
@@ -202,7 +202,7 @@ window._renderNewCategoryRow = function (selectedCategoryID = null, isDefault = 
             </select>
             <select class="field-input category-id-select" onchange="window.syncCategoriesToHiddenInput()" disabled>
                 <option value="">-- หัวข้อ/Category --</option>
-                ${(selectedCategoryID && !selectedSubject) ? `<option value="${selectedCategoryID}" selected>${selectedCategoryID}</option>` : ''}
+                ${(selectedCategoryID && !selectedSubject) ? `<option value="${window.escHtml(selectedCategoryID)}" selected>${selectedCategoryID}</option>` : ''}
             </select>
             ${actionBtn}
         </div>
@@ -256,7 +256,7 @@ window.updateGroupSelect = function (selectElement) {
         const relatedCategory = window.APP.globalStructure.category.filter(t => t.subjectRef === subjId);
         const groups = [...new Set(relatedCategory.map(t => t.accordionGroup))].filter(Boolean).sort();
         groups.forEach(g => {
-            $groupSelect.append(`<option value="${g}">${g}</option>`);
+            $groupSelect.append(`<option value="${window.escHtml(g)}">${g}</option>`);
         });
         $groupSelect.prop('disabled', false);
     }
@@ -276,7 +276,7 @@ window.updateCategorySelect = function (selectElement) {
         const categories = window.APP.globalStructure.category.filter(t => t.subjectRef === subjId && t.accordionGroup === groupName);
         categories.sort((a, b) => a.categoryName.localeCompare(b.categoryName));
         categories.forEach(t => {
-            $categorySelect.append(`<option value="${t.categoryId}">${t.categoryName} (${t.categoryId})</option>`);
+            $categorySelect.append(`<option value="${window.escHtml(t.categoryId)}">${t.categoryName} (${t.categoryId})</option>`);
         });
         $categorySelect.prop('disabled', false);
     }
@@ -376,7 +376,7 @@ window.renderEditChoicePreview = function ($input) {
 
     if (val.startsWith('<svg')) {
         $input.show();
-        $svg.html(val).show();
+        $svg.html(window.cleanHtml(val)).show();
         $previewBox.show();
     } else if (val.includes('drive.google.com') || val.startsWith('http')) {
         $input.hide();
@@ -466,7 +466,7 @@ window.syncEditImageGallery = function () {
     $img.hide(); $svg.hide().empty();
 
     if (current.startsWith('<svg')) {
-        $svg.html(current).show();
+        $svg.html(window.cleanHtml(current)).show();
     } else {
         $img.attr('src', current.startsWith('data:') ? current : window.transformUrl(current)).show();
     }
@@ -538,7 +538,7 @@ window.syncExplainMediaGallery = function () {
         $('#explain-pdf-preview-link').attr('href', window.transformUrl(current));
         $pdfRender.show().css('display', 'flex');
     } else if (type === 'svg') {
-        $svgRender.html(current).show();
+        $svgRender.html(window.cleanHtml(current)).show();
     } else {
         $img.attr('src', current.startsWith('data:') ? current : window.transformUrl(current)).show();
     }

@@ -250,7 +250,7 @@ window.filterSubjectOptions = function (selectedYear, activeSubjectId) {
             }
             const selected = (String(s.id) === String(activeSubjectId)) ? 'selected' : '';
             const yearLabel = s.year ? `[${window.yearDisplayLabel(s.year)}] ` : '';
-            $select.append(`<option value="${s.id}" ${selected}>${yearLabel}${s.id} - ${s.name}</option>`);
+            $select.append(`<option value="${window.escHtml(s.id)}" ${selected}>${yearLabel}${s.id} - ${s.name}</option>`);
         });
         // อัปเดต badge รีวิวตามวิชาที่เลือก (ครอบทั้ง initial load + เปลี่ยนชั้นปี — change event ไม่ยิงตอน set ด้วยโค้ด)
         if (typeof window.renderSubjectReviewBadge === 'function') window.renderSubjectReviewBadge($select.val());
@@ -335,7 +335,7 @@ window.fillSubjectPickerList = function (subjects) {
         .sort((a, b) => { const ka = window.yearSortKey(a), kb = window.yearSortKey(b); return ka === kb ? 0 : (ka < kb ? -1 : 1); });
     const keep = String($year.val() || '');
     $year.find('option').not('[value=""]').remove();
-    years.forEach(y => $year.append(`<option value="${y}">${window.yearDisplayLabel(y)}</option>`));
+    years.forEach(y => $year.append(`<option value="${window.escHtml(y)}">${window.yearDisplayLabel(y)}</option>`));
     const year = years.some(y => String(y) === keep) ? keep : '';
     $year.val(year).off('change').on('change', function () { renderList($(this).val()); });
     renderList(year);

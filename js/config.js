@@ -32,21 +32,12 @@ window.minZoom = 30;
 window.transformUrl = function (url) {
     if (!url) return "";
     if (url.toLowerCase().includes("require_img")) return "";
-    if (url.startsWith('blob:') || url.startsWith('data:')) return url;
-    if (url.includes('/preview') || url.toLowerCase().includes('.pdf')) return url;
+    if (url.startsWith('blob:') || url.startsWith('data:')) return window.safeUrl(url);
+    if (url.includes('/preview') || url.toLowerCase().includes('.pdf')) return window.safeUrl(url);
 
     const match = url.match(/\/d\/(.*?)\//) || url.match(/id=([^&]+)/) || url.match(/\/file\/d\/([^\/\?]+)/);
     // ใช้รูปแบบ Direct Link ผ่าน lh3.googleusercontent.com ที่เสถียรที่สุด โดยไม่ต้องระบุ ?authuser ป้องกันสิทธิ์ขัดข้องและลดอัตราการชน 429 Rate Limit
-    return (match && match[1]) ? `https://lh3.googleusercontent.com/d/${match[1]}=w1000` : url;
-};
-
-window.parseExplain = function (explainRaw) {
-    if (!explainRaw) return { text: "", media: [] };
-    const parts = explainRaw.split('///').map(s => s.trim());
-    return {
-        text: parts[0] || "",
-        media: parts.slice(1).filter(Boolean)
-    };
+    return (match && match[1]) ? `https://lh3.googleusercontent.com/d/${window.safeUrl(match[1])}=w1000` : window.safeUrl(url);
 };
 
 window.serializeExplain = function (text, mediaArray) {

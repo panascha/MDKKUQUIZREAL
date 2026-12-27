@@ -1,3 +1,28 @@
+// ── Hook ของฟังก์ชันแกนกลาง (แทนการห่อ window.showQuestion ซ้อนกันหลายไฟล์) ──
+// ไฟล์นี้ประกาศด้วย window.hookable('showQuestion', fn); ไฟล์ฟีเจอร์ต่อเข้าด้วย
+//   window.addHook('showQuestion', { before: function (args) {...}, after: function (args, beforeValue) {...} })
+// before: hook ที่ลงทะเบียนหลังสุดทำก่อน, after: ลงทะเบียนก่อนทำก่อน (ลำดับเดียวกับตอนที่ยังห่อซ้อนกัน)
+// ค่าที่ before คืนจะส่งเข้า after ของตัวเอง; hook ที่ error จะ log แล้วข้าม ไม่ทำให้ฟีเจอร์อื่นหรือการแสดงข้อพัง
+window._hooks = {};
+window.addHook = function (name, hook) {
+    (window._hooks[name] = window._hooks[name] || []).push(hook);
+};
+window.hookable = function (name, fn) {
+    return function () {
+        var hooks = (window._hooks[name] || []).slice(), vals = [], args = arguments, i;
+        for (i = hooks.length - 1; i >= 0; i--) {
+            if (!hooks[i].before) continue;
+            try { vals[i] = hooks[i].before.call(this, args); } catch (e) { console.error('[hook ' + name + ' before]', e); }
+        }
+        var result = fn.apply(this, args);
+        for (i = 0; i < hooks.length; i++) {
+            if (!hooks[i].after) continue;
+            try { hooks[i].after.call(this, args, vals[i]); } catch (e) { console.error('[hook ' + name + ' after]', e); }
+        }
+        return result;
+    };
+};
+
 // REFACTOR/js/quiz-core.js — Navigation & question lifecycle
 
 // 1. ระบบจัดการภาพรวมชุดข้อสอบ (Index Panel)
@@ -28,7 +53,7 @@ window.renderIndexPanel = function () {
         }
 
         $grid.append(
-            `<div class="${cls}" title="${title}" onclick="window.jumpToQuestion(${idx})">${idx + 1}</div>`
+            `<div class="${cls}" title="${window.escHtml(title)}" onclick="window.jumpToQuestion(${idx})">${idx + 1}</div>`
         );
     });
 
@@ -157,7 +182,7 @@ window.renderQuestionCategoryHeader = function () {
         if (spoiler) hasSpoiler = true;
         const label = (spoiler && !revealed)
             ? '<span class="cat-masked">•••• (ซ่อนหัวข้อเลคเชอร์)</span>'
-            : window.formatCategoryDisplayName(catId, catObj.categoryName);
+            : window.escHtml(window.formatCategoryDisplayName(catId, catObj.categoryName));
         categoryName += (categoryName ? "<br>" : "") + (i + 1) + ". " + label;
     });
     $('#categoryquestion').html(categoryName ? `หัวข้อ: <b>${categoryName}</b>` : "หัวข้อ: <b>ไม่ระบุหัวข้อ</b>");
@@ -186,7 +211,7 @@ window.toggleLectureCategories = function () {
     }
 };
 
-window.showQuestion = function (shouldFocus = true) {
+window.showQuestion = window.hookable('showQuestion', function (shouldFocus = true) {
     if (!window.APP.currentQuestions.length) return;
 
     window.questionStartTime = Date.now();
@@ -354,7 +379,7 @@ window.showQuestion = function (shouldFocus = true) {
         $('#choices').find('button').first().trigger('focus', { preventScroll: true });
     }
     setTimeout(window.renderAllMath, 50);
-};
+});
 
 // 4. ระบบการเดินหน้า / ถอยหลังของคำถาม
 window.nextQuestion = function () {
@@ -380,7 +405,7 @@ window.prevQuestion = function () {
 };
 
 // 5. ระบบส่งคำตอบและคำนวณคะแนน
-window.submitQuestion = function () {
+window.submitQuestion = window.hookable('submitQuestion', function () {
     if (window.APP.current_question.state) return;
 
     const $selectedBtn = $('#choices').find("button.selected");
@@ -472,7 +497,7 @@ window.submitQuestion = function () {
             $('#stats-modal-card').css('display', 'flex').hide().fadeIn(250);
         }, 1500);
     }
-};
+});
 
 // 6. ระบบระบุสีให้กับปุ่มตัวเลือก
 window.checkAnswerUI = function (selectedVal, updateScore = true) {
@@ -492,17 +517,6 @@ window.checkAnswerUI = function (selectedVal, updateScore = true) {
         $('#feedback').addClass("incorrect").html(`ผิด! คำตอบที่ถูกคือ: ${window.displayAnswerContent(correctVal)}`);
     }
     $('#score').text(`คะแนน: ${window.APP.score}/${window.APP.currentQuestions.length}`);
-};
-
-window.highlightAnswers = function () {
-    $('#choices').find("button").each(function () {
-        const buttonVal = $(this).attr('data-answer');
-        if (buttonVal === window.APP.current_question.answer) {
-            $(this).addClass("correct");
-        } else if (buttonVal === window.APP.current_question.select) {
-            $(this).addClass("wrong");
-        }
-    });
 };
 
 // 7. ตรรกะคัดแยกและจัดเรียงคำถาม
@@ -639,7 +653,7 @@ window.getSampledCategoryOrder = function (catId, pool) {
 };
 
 // 8. การกรองและเปลี่ยนชุดข้อสอบ (Modified to support both categories and dynamic attribute filters)
-window.updateQuestionSet = function (shouldSort = true, shouldShow = true) {
+window.updateQuestionSet = window.hookable('updateQuestionSet', function (shouldSort = true, shouldShow = true) {
     window.APP._quizCompletedHandled = false;
     window.APP.setSource = null; // กลับมาชุดหลัก → ซิงค์ cloud ตามปกติ
 
@@ -778,5 +792,5 @@ window.updateQuestionSet = function (shouldSort = true, shouldShow = true) {
 
     window.updateSelectedCategoryStatus();
     window.saveProgressToCache();
-};
+});
 
