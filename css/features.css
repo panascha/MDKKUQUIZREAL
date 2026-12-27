@@ -590,6 +590,11 @@ body.chatbot-open #chatbot-fab {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+/* จอแคบ: ชื่อหมวดเคยถูกปุ่มข้างๆ บีบเหลือ 36px */
+@media (max-width: 600px) {
+    .category-header-wrap { flex-wrap: wrap; gap: 6px; }
+    .category-header-left #categoryquestion { white-space: normal; }
+}
 /* ปุ่มซ่อน/แสดงหัวข้อเลคเชอร์ข้าง #categoryquestion */
 .btn-toggle-lecture-cat {
     flex-shrink: 0;

@@ -118,7 +118,7 @@
 
 
         <!-- 1.1 Edit Question Modal (Advanced Parity Mode) -->
-        <div id="quiz-edit-modal" class="modal-card"
+        <div id="quiz-edit-modal" data-dialog-form class="modal-card"
             style="display:none; max-width:860px; max-height:92vh; overflow:hidden; flex-direction:column;">
         
             <!-- ── Modal Header ── -->
@@ -130,24 +130,24 @@
                         <span id="edit-q-id-display" class="edit-modal-qid-badge">ID: —</span>
                     </div>
                 </div>
-                <button class="edit-modal-close-btn" onclick="window.closeEditModal()" aria-label="ปิด">
+                <button class="edit-modal-close-btn" data-dialog-close onclick="window.closeEditModal()" aria-label="ปิด">
                     <i class="fas fa-times" aria-hidden="true"></i>
                 </button>
             </div>
         
             <!-- ── Tab Bar ── -->
             <div class="edit-modal-tabs" role="tablist">
-                <button class="tab-btn active" id="tab-btn-question" role="tab" aria-selected="true"
+                <button class="tab-btn active" id="tab-btn-question" role="tab" aria-label="โจทย์ &amp; หมวดหมู่" aria-selected="true"
                     onclick="window.switchEditModalTab(this, 't-question')">
                     <i class="fas fa-question-circle" aria-hidden="true"></i>
                     <span>โจทย์ &amp; หมวดหมู่</span>
                 </button>
-                <button class="tab-btn" id="tab-btn-choices" role="tab" aria-selected="false"
+                <button class="tab-btn" id="tab-btn-choices" role="tab" aria-label="ตัวเลือก" aria-selected="false"
                     onclick="window.switchEditModalTab(this, 't-choices')">
                     <i class="fas fa-list-ul" aria-hidden="true"></i>
                     <span>ตัวเลือก</span>
                 </button>
-                <button class="tab-btn" id="tab-btn-explanation" role="tab" aria-selected="false"
+                <button class="tab-btn" id="tab-btn-explanation" role="tab" aria-label="คำอธิบาย" aria-selected="false"
                     onclick="window.switchEditModalTab(this, 't-explanation')">
                     <i class="fas fa-book-open" aria-hidden="true"></i>
                     <span>คำอธิบาย</span>
@@ -189,7 +189,7 @@
                                     aria-label="ถัดไป">
                                     <i class="fas fa-chevron-right" aria-hidden="true"></i>
                                 </button>
-                                <span id="image-counter" class="edit-gallery-counter">1/1</span>
+                                <span id="edit-image-counter" class="edit-gallery-counter">1/1</span>
                             </div>
                             <button type="button" class="btn-xs red edit-gallery-delete-btn"
                                 onclick="window.removeCurrentImageFromGallery()">
@@ -345,7 +345,7 @@
         </div>
         
         <!-- 1. Report Modal -->
-        <div id="report-card" class="modal-card">
+        <div id="report-card" data-dialog-form class="modal-card">
             <div class="modal-body">
                 <h5 class="modal-title" style="color: var(--color-wrong);">แจ้งปัญหาและเสนอแนวทางแก้ไข</h5>
                 <div id="report-question-details" class="modal-section"
@@ -367,29 +367,29 @@
                     <h6 style="color: var(--color-correct); font-size: 1.2rem;">เสนอคำตอบที่ถูกต้อง / แก้ไข</h6>
                     <p class="small-text" style="margin-bottom: 5px; font-weight: 700; color: var(--color-text);">1.
                         เลือกจากตัวเลือกเดิม:</p>
-                    <select id="report-correct-choice-select"
+                    <select id="report-correct-choice-select" aria-label="เลือกคำตอบที่ถูกจากตัวเลือกเดิม"
                         style="width: 100%; padding: 9px; margin-bottom: 9px; font-size: 1.3rem; border-radius: 6px; border: 2px solid #22C55E; background: white; cursor: pointer;"></select>
                     <p class="small-text" style="margin-bottom: 5px; font-weight: 700; color: var(--color-text);">2.
                         หรือพิมพ์คำตอบใหม่:</p>
-                    <input type="text" id="report-new-choice-input" placeholder="พิมพ์คำตอบที่ถูกต้องใหม่"
+                    <input type="text" id="report-new-choice-input" aria-label="พิมพ์คำตอบที่ถูกต้องใหม่" placeholder="พิมพ์คำตอบที่ถูกต้องใหม่"
                         style="width: 100%; padding: 0.7rem; border-radius: 6px; border: 1px solid var(--color-border); font-size: 1rem; box-sizing: border-box; font-family: var(--font-primary);">
                 </div>
                 <div class="modal-section"
                     style="text-align: left; background: var(--color-surface-2); border: 1px solid var(--color-border);">
                     <h6 style="color: var(--color-primary); font-size: 1.4rem;">รายละเอียด/เหตุผลของปัญหา</h6>
-                    <textarea id="report_text" placeholder="ระบุเหตุผลที่โจทย์/เฉลยผิด..."
+                    <textarea id="report_text" aria-label="รายละเอียดหรือเหตุผลของปัญหา" placeholder="ระบุเหตุผลที่โจทย์/เฉลยผิด..."
                         style="width: 100%; min-height: 90px; font-size: 1.1rem; font-family: var(--font-primary);"></textarea>
                 </div>
                 <div class="modal-section"
                     style="text-align: left; background: #eff6ff; border: 2px solid #3b82f6;">
                     <h6 style="color: #1d4ed8; font-size: 1.2rem;">เสนอคำอธิบายเฉลย (ไม่จำเป็น)</h6>
                     <p class="small-text" style="margin-bottom: 5px; color: #555;">ถ้าไม่กรอก ระบบจะใช้ Gemini AI สร้างคำอธิบายใหม่อัตโนมัติ</p>
-                    <textarea id="report-suggest-explain-input" placeholder="เสนอคำอธิบายเฉลยที่ถูกต้อง..."
+                    <textarea id="report-suggest-explain-input" aria-label="เสนอคำอธิบายเฉลย (ไม่จำเป็น)" placeholder="เสนอคำอธิบายเฉลยที่ถูกต้อง..."
                         style="width: 100%; min-height: 80px; font-size: 1.0rem; font-family: var(--font-primary);"></textarea>
                 </div>
                 <div class="controls-container">
                     <button id="submit-report" class="quiz-button btn-dark">Submit Report</button>
-                    <button id="cancel-report" class="quiz-button btn-light">Cancel</button>
+                    <button id="cancel-report" data-dialog-close class="quiz-button btn-light">Cancel</button>
                 </div>
             </div>
         </div>
@@ -409,7 +409,7 @@
                             (ตามวิชาย่อย)</span>
                     </div>
                 </div>
-                <button class="edit-modal-close-btn" onclick="$('#stats-modal-card').fadeOut(250)" aria-label="ปิด">
+                <button class="edit-modal-close-btn" data-dialog-close onclick="$('#stats-modal-card').fadeOut(250)" aria-label="ปิด">
                     <i class="fas fa-times" aria-hidden="true"></i>
                 </button>
             </div>
@@ -446,7 +446,7 @@
         <div id="progress-modal-card" class="modal-card">
             <div class="modal-body">
                 <div class="controls-container" style="margin-top: 0.4rem;">
-                    <button id="close-progress-modal" class="quiz-button btn-light">ปิด</button>
+                    <button id="close-progress-modal" data-dialog-close class="quiz-button btn-light">ปิด</button>
                 </div>
                 <h5 class="modal-title">บันทึก / ทำต่อจากครั้งก่อน</h5>
                 <div class="modal-section">
@@ -470,7 +470,7 @@
                 <div class="modal-section">
                     <h6>โหลดความคืบหน้า</h6>
                     <p class="small-text" style="margin-bottom: 0.75rem;">วางโค้ดที่คัดลอกมา หรืออัปโหลดไฟล์ .txt</p>
-                    <textarea id="modal-import-code" placeholder="วาง Code ที่นี่..."></textarea>
+                    <textarea id="modal-import-code" aria-label="โค้ดความคืบหน้าที่จะโหลด" placeholder="วาง Code ที่นี่..."></textarea>
                     <div class="controls-container">
                         <label for="modal-import-file" id="modal-import-file-label"
                             class="quiz-button btn-light">อัปโหลดไฟล์ (.txt)</label>
@@ -498,7 +498,7 @@
                     <div style="text-align: left; width: 100%; margin-bottom: 13px;">
                         <label class="small-text" style="font-weight: 700; color: var(--color-text);">1.
                             รูปแบบกระดาษคำตอบ:</label>
-                        <select id="export-format-select"
+                        <select id="export-format-select" aria-label="รูปแบบกระดาษคำตอบ"
                             style="width: 100%; padding: 9px; border-radius: 6px; font-size: 1.1rem; font-family: var(--font-primary); border: 1px solid var(--color-border); background: var(--color-surface);">
                             <option value="classic">แบบปกติ (ไม่มีกระดาษคำตอบแยก)</option>
                             <option value="omr">แบบ OMR TESTING***</option>
@@ -531,13 +531,13 @@
                         style="width: 100%;">ดาวน์โหลดชุดข้อสอบ</button>
                 </div>
                 <div class="controls-container" style="margin-top: 0.75rem;">
-                    <button id="close-pdf-modal-btn" class="quiz-button btn-light">ยกเลิก</button>
+                    <button id="close-pdf-modal-btn" data-dialog-close class="quiz-button btn-light">ยกเลิก</button>
                 </div>
             </div>
         </div>
 
         <!-- 4. Vote Category Modal -->
-        <div id="vote-category-modal" class="modal-card">
+        <div id="vote-category-modal" data-dialog-form class="modal-card">
             <div class="modal-body" style="padding: 1.4rem; max-width: 600px;">
                 <h5 class="modal-title" style="color: var(--color-primary); margin-bottom: 0.4rem;">
                     <i class="fas fa-tags"></i> จัดหมวดหมู่ข้อสอบ
@@ -571,7 +571,7 @@
                     <i class="fas fa-plus"></i> เพิ่มช่องเลือกหัวข้อ
                 </button>
                 <div class="controls-container" style="margin-top: 1.25rem; justify-content: flex-end;">
-                    <button id="btn-close-vote-modal" class="quiz-button btn-light">ปิด</button>
+                    <button id="btn-close-vote-modal" data-dialog-close class="quiz-button btn-light">ปิด</button>
                     <button id="btn-submit-vote" class="quiz-button btn-dark" style="min-width: 110px;">ยืนยัน</button>
                 </div>
             </div>
@@ -629,7 +629,7 @@
                 </div>
 
                 <div class="controls-container" style="padding-top: 0; border-top: none;">
-                    <button id="close-donate-modal" class="quiz-button btn-light">ปิด</button>
+                    <button id="close-donate-modal" data-dialog-close class="quiz-button btn-light">ปิด</button>
                     <button id="submit-donation-btn" class="quiz-button btn-dark" style="min-width: 150px;">
                         <i class="fas fa-check-circle"></i> ส่งสลิปยืนยันการโอน</button>
                 </div>
@@ -694,7 +694,7 @@
                 </div>
 
                 <div class="controls-container" style="padding-top: 0; border-top: none;">
-                    <button id="close-donate-key-modal" class="quiz-button btn-light">ปิด</button>
+                    <button id="close-donate-key-modal" data-dialog-close class="quiz-button btn-light">ปิด</button>
                     <button id="btn-submit-donate-key" class="quiz-button btn-dark">
                         <i class="fas fa-key"></i> บริจาค Key</button>
                 </div>
@@ -702,7 +702,7 @@
         </div>
 
         <!-- 5.2 App Feedback Modal (แจ้งปัญหา/เสนอฟีเจอร์ของแอป — js/app-feedback.js) -->
-        <div id="app-feedback-modal-card" class="modal-card">
+        <div id="app-feedback-modal-card" data-dialog-form class="modal-card">
             <div class="modal-body">
                 <h5 class="modal-title" style="color: #EA580C;"><i class="fas fa-bullhorn"></i> แจ้งปัญหา / เสนอฟีเจอร์</h5>
 
@@ -734,7 +734,7 @@
                     ส่งแบบไม่ระบุตัวตนได้ — ถ้า Login อยู่ ระบบจะแนบอีเมลให้เพื่อติดตามผล</p>
 
                 <div class="controls-container" style="padding-top: 0; border-top: none;">
-                    <button id="app-feedback-close" class="quiz-button btn-light">ปิด</button>
+                    <button id="app-feedback-close" data-dialog-close class="quiz-button btn-light">ปิด</button>
                     <button id="app-feedback-submit" class="quiz-button btn-dark">
                         <i class="fas fa-paper-plane"></i> ส่งฟีดแบ็ก</button>
                 </div>
@@ -755,13 +755,13 @@
                 </div>
                 <div id="reviews-drawer-list" style="max-height: 55vh; overflow-y: auto;"></div>
                 <div class="controls-container" style="padding-top: 0; border-top: none;">
-                    <button id="close-reviews-drawer" class="quiz-button btn-light">ปิด</button>
+                    <button id="close-reviews-drawer" data-dialog-close class="quiz-button btn-light">ปิด</button>
                 </div>
             </div>
         </div>
 
         <!-- 5.4 Write Review Modal (js/reviews-donations.js → GAS submitReview, login-gated) -->
-        <div id="submit-review-modal" class="modal-card">
+        <div id="submit-review-modal" data-dialog-form class="modal-card">
             <div class="modal-body">
                 <h5 class="modal-title" style="color: #B45309;"><i class="fas fa-pen"></i> เขียนรีวิววิชา</h5>
                 <div class="modal-section"
@@ -792,7 +792,7 @@
                     <p id="review-year-preview" class="small-text" style="color: var(--color-text-muted); margin: 0;"></p>
                 </div>
                 <div class="controls-container" style="padding-top: 0; border-top: none;">
-                    <button id="close-review-modal" class="quiz-button btn-light">ปิด</button>
+                    <button id="close-review-modal" data-dialog-close class="quiz-button btn-light">ปิด</button>
                     <button id="review-submit-btn" class="quiz-button btn-dark" style="min-width: 120px;">
                         <i class="fas fa-paper-plane"></i> ส่งรีวิว</button>
                 </div>
@@ -803,7 +803,7 @@
         <div id="release-history-modal" class="modal-card">
             <div class="modal-body">
                 <div class="controls-container" style="margin-top: 0.4rem;">
-                    <button id="close-release-history-modal" class="quiz-button btn-light">ปิด</button>
+                    <button id="close-release-history-modal" data-dialog-close class="quiz-button btn-light">ปิด</button>
                 </div>
                 <h5 class="modal-title"><i class="fas fa-clock-rotate-left"></i> ประวัติการอัปเดต</h5>
                 <div id="release-history-list"></div>
@@ -814,7 +814,7 @@
         <div id="exam-tracker-modal" class="modal-card">
             <div class="modal-body">
                 <div class="controls-container" style="margin-top: 0.4rem;">
-                    <button id="exam-tracker-close" class="quiz-button btn-light">ปิด</button>
+                    <button id="exam-tracker-close" data-dialog-close class="quiz-button btn-light">ปิด</button>
                     <button id="exam-tracker-refresh" class="quiz-button btn-light"><i class="fas fa-rotate"></i> รีเฟรช</button>
                 </div>
                 <h5 class="modal-title"><i class="fas fa-clipboard-list"></i> ข้อสอบรุ่นปัจจุบันที่ยังขาด</h5>
@@ -850,7 +850,7 @@
                     <!-- Items populated by JS -->
                 </div>
                 <div class="controls-container" style="width: 100%; margin-top: 15px;">
-                    <button class="quiz-button btn-light" onclick="$('#quiz-image-library-modal').fadeOut()">ปิดคลัง</button>
+                    <button class="quiz-button btn-light" data-dialog-close onclick="$('#quiz-image-library-modal').fadeOut()">ปิดคลัง</button>
                 </div>
             </div>
         </div>
@@ -893,7 +893,7 @@
                     </div>
                 </div>
                 <div class="controls-container" style="margin-top: 0.75rem; justify-content: center; width: 100%;">
-                    <button id="close-grader-modal" class="quiz-button btn-light" style="width: 100%;">ปิดหน้าต่าง</button>
+                    <button id="close-grader-modal" data-dialog-close class="quiz-button btn-light" style="width: 100%;">ปิดหน้าต่าง</button>
                 </div>
             </div>
         </div>
@@ -950,7 +950,7 @@
                     <i class="fas fa-folder"></i> ตามเลคเชอร์ / หมวดหมู่
                 </button>
                 <button id="btn-mode-filter" class="quiz-button btn-light"
-                    style="flex: 1; max-width: 240px; font-size: 0.95rem; padding: 8px 12px; background-color: #4b5563;"
+                    style="flex: 1; max-width: 240px; font-size: 0.95rem; padding: 8px 12px;"
                     onclick="window.setFilterMode('attribute')">
                     <i class="fas fa-filter"></i> ตัวกรองละเอียด (ปี / ประเภท / วิชา)
                 </button>
@@ -1183,14 +1183,14 @@
 
             <!-- INDEX CARD PANEL (NEW) -->
             <div id="question-index-panel">
-                <div id="index-panel-header">
+                <button type="button" id="index-panel-header" aria-expanded="false" aria-controls="index-grid-container">
                     <span>
                         <i class="fas fa-th-large"></i>
                         ภาพรวมชุดข้อสอบ
                         <span id="index-score-badge-header" class="index-score-badge">0 / 0</span>
                     </span>
                     <i class="fas fa-chevron-down" id="index-panel-toggle-icon"></i>
-                </div>
+                </button>
                 <div id="index-grid-container">
                     <div class="index-grid" id="index-dot-grid">
                         <!-- dots rendered by JS -->
@@ -1400,7 +1400,7 @@
          ========================================= -->
         <section id="search-section">
             <h2>ค้นหาจากโจทย์ทั้งหมด</h2>
-            <input type="text" id="search-input" placeholder="พิมพ์คำค้นหาในโจทย์, ตัวเลือก, หรือคำอธิบาย...">
+            <input type="text" id="search-input" aria-label="ค้นหาจากโจทย์ทั้งหมด" placeholder="พิมพ์คำค้นหาในโจทย์, ตัวเลือก, หรือคำอธิบาย...">
 
             <div id="search-suggestions-container"
                 style="width: 100%; max-width: 560px; text-align: left; margin-top: 4px; display: none;">
@@ -1463,7 +1463,7 @@
         <div class="modal-body" style="align-items: stretch;">
             <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
                 <h5 class="modal-title" style="margin: 0;"><i class="fas fa-clone"></i> ตัวอย่างข้อสอบ</h5>
-                <button id="close-similar-preview" class="quiz-button btn-light" style="margin: 0;">ปิด</button>
+                <button id="close-similar-preview" data-dialog-close class="quiz-button btn-light" style="margin: 0;">ปิด</button>
             </div>
             <div id="similar-preview-body" style="width: 100%;"></div>
         </div>
@@ -1473,7 +1473,7 @@
         <div id="similar-report-inner">
             <div id="similar-report-header">
                 <h2 style="margin: 0; font-size: 1.3rem;"><i class="fas fa-chart-bar"></i> ข้อออกบ่อย (คลัสเตอร์ข้อสอบซ้ำ)</h2>
-                <button id="close-similar-report" class="quiz-button btn-light" style="margin: 0;">ปิด</button>
+                <button id="close-similar-report" data-dialog-close class="quiz-button btn-light" style="margin: 0;">ปิด</button>
             </div>
             <div id="similar-report-toolbar">
                 <label id="similar-report-singleton-toggle-wrap">
@@ -1653,6 +1653,7 @@
     <script src="js/pdf-generator.js"></script>
     <script src="js/grader.js"></script>
     <!-- Modular quiz JS — order: core → render → chatbot → study-aids → glossary → study-aids-hy → study-panel -->
+    <script src="js/dialogs.js"></script>
     <script src="js/source-pdf-map.js"></script>
     <script src="js/quiz-core.js"></script>
     <script src="js/quiz-render.js"></script>

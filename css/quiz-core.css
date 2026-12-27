@@ -15,9 +15,13 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
+        width: 100%;
         padding: 9px 14px;
         background: var(--color-surface-3);
+        border: 0;
         border-bottom: 1px solid var(--color-border-soft);
+        font-family: inherit;
+        text-align: left;
         cursor: pointer;
         user-select: none;
     }
@@ -70,6 +74,7 @@
     .index-dot {
         width: 32px;
         height: 32px;
+        padding: 0;
         border-radius: 6px;
         border: 1.5px solid var(--color-border);
         background: var(--color-surface);

@@ -627,6 +627,29 @@ body.chatbot-open .mascot-submit-pill {
     display: none !important;
 }
 
+/* จอแคบ: ข้างตัวมาสคอตคือตัวเลือก/ช่องเลือกวิชา จึงวางไว้ขอบล่างแทน เว้น 76px ฝั่งที่มาสคอตเกาะ
+   !important เพราะ mascot.js ใส่ top แบบ inline */
+@media (max-width: 600px) {
+    .mascot-quick-actions,
+    .mascot-submit-pill,
+    #login-benefit-hint {
+        top: auto !important;
+        bottom: calc(10px + env(safe-area-inset-bottom));
+    }
+    #login-benefit-hint {
+        bottom: calc(84px + env(safe-area-inset-bottom));   /* เหนือ .sel-sticky-bar */
+        white-space: normal;
+    }
+    #assistive-wrap.is-snapped-right :is(.mascot-quick-actions, .mascot-submit-pill, #login-benefit-hint) { left: auto; right: 76px; }
+    #assistive-wrap.is-snapped-left :is(.mascot-quick-actions, .mascot-submit-pill, #login-benefit-hint) { left: 76px; right: auto; }
+    #assistive-wrap :is(.mascot-quick-actions, #login-benefit-hint) { max-width: calc(100vw - 84px); box-sizing: border-box; }
+    /* แถวเดียว ให้บังตัวเลือกน้อยที่สุด */
+    .mascot-quick-actions.is-show { flex-direction: row; }
+    .mascot-quick-actions .mqa-row { display: contents; }
+    .mascot-quick-actions .mqa-row .mqa-pill { flex: 1 1 auto; padding: 0 6px; font-size: .74rem; line-height: 1.2; white-space: normal; }
+    .mascot-quick-actions .mqa-close { order: 1; flex-basis: 24px; width: 24px; }
+}
+
 #quiz-explain-container { scroll-margin-top: 80px; }
 
 body.sp-zen .mascot-quick-actions,

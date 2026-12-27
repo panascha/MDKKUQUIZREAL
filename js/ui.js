@@ -430,13 +430,13 @@ window.renderAttributeFilterUI = function () {
 window.setFilterMode = function (mode, skipUpdate) {
     window.APP.filterMode = mode;
     if (mode === "category") {
-        $('#btn-mode-category').addClass('btn-dark').removeClass('btn-light').css('background-color', '');
-        $('#btn-mode-filter').addClass('btn-light').removeClass('btn-dark').css('background-color', '#4b5563');
+        $('#btn-mode-category').addClass('btn-dark').removeClass('btn-light');
+        $('#btn-mode-filter').addClass('btn-light').removeClass('btn-dark');
         $('#dynamic-accordion-area').show();
         $('#attribute-filter-area').hide();
     } else {
-        $('#btn-mode-filter').addClass('btn-dark').removeClass('btn-light').css('background-color', '');
-        $('#btn-mode-category').addClass('btn-light').removeClass('btn-dark').css('background-color', '#4b5563');
+        $('#btn-mode-filter').addClass('btn-dark').removeClass('btn-light');
+        $('#btn-mode-category').addClass('btn-light').removeClass('btn-dark');
         $('#dynamic-accordion-area').hide();
         $('#attribute-filter-area').show();
 
@@ -1316,6 +1316,7 @@ $(function () {
         const $grid = $('#index-grid-container');
         const $icon = $('#index-panel-toggle-icon');
         const isOpen = $grid.hasClass('open');
+        this.setAttribute('aria-expanded', String(!isOpen));
 
         if (isOpen) {
             $grid.removeClass('open');
@@ -1448,7 +1449,7 @@ $(function () {
     // --- การดักจับคีย์บอร์ดลัด (Keyboard Shortcuts Navigation) ---
     $(document).on('keydown', function (e) {
         if ($('#search-input').is(':focus') || $(document.activeElement).is('input, textarea')) return;
-        if ($('#report-card').is(":visible") || $('#progress-modal-card').is(":visible") || $('#pdf-choice-modal').is(":visible") || $('#vote-category-modal').is(":visible") || $('#donate-modal-card').is(":visible") || $('#donate-key-modal-card').is(":visible") || $('#release-history-modal').is(":visible") || $('#reviews-drawer').is(":visible") || $('#submit-review-modal').is(":visible") || $('#similar-preview-modal').is(":visible")) return;
+        if (window.isDialogOpen()) return;
 
         if (e.key === 'ArrowRight') {
             window.nextQuestion();
@@ -1463,6 +1464,8 @@ $(function () {
                 } else {
                     $focusedElement.trigger('click');
                 }
+            } else if ($focusedElement.is('button, a[href], select, summary, [role="button"]')) {
+                return;   // Enter เป็นของปุ่มที่โฟกัสอยู่ ไม่ใช่การส่งคำตอบ
             } else if ($('#choices').find("button.selected").length > 0) {
                 window.submitQuestion();
             }

@@ -30,6 +30,7 @@ window.renderIndexPanel = function () {
     if (typeof window.APP.currentQuestions === 'undefined' || !window.APP.currentQuestions.length) return;
 
     const $grid = $('#index-dot-grid');
+    const hadFocus = $grid[0].contains(document.activeElement);
     $grid.empty();
 
     let correct = 0, wrong = 0;
@@ -53,9 +54,11 @@ window.renderIndexPanel = function () {
         }
 
         $grid.append(
-            `<div class="${cls}" title="${window.escHtml(title)}" onclick="window.jumpToQuestion(${idx})">${idx + 1}</div>`
+            `<button type="button" class="${cls}" title="${window.escHtml(title)}" aria-label="${window.escHtml(title)}"${idx === window.APP.questionIndex ? ' aria-current="true"' : ''} onclick="window.jumpToQuestion(${idx})">${idx + 1}</button>`
         );
     });
+
+    if (hadFocus) $grid.find('[aria-current]')[0]?.focus({ preventScroll: true });
 
     let totalCorrect = window.APP.currentQuestions.filter(q => q.state && q.select === q.answer).length;
     let totalAnswered = window.APP.currentQuestions.filter(q => q.state).length;

@@ -31,6 +31,7 @@ const STATIC_ASSETS = [
     'js/api.js',
     'js/interaction-log.js',
     'js/search.js',
+    'js/dialogs.js',
     'js/source-pdf-map.js',
     'js/quiz-core.js',
     'js/quiz-render.js',

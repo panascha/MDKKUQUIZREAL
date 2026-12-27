@@ -453,7 +453,7 @@ window.syncEditImageGallery = function () {
     const $container = $("#edit-image-gallery-container");
     const $img = $("#edit-gallery-img");
     const $svg = $("#edit-gallery-svg-render");
-    const $counter = $("#image-counter");
+    const $counter = $("#edit-image-counter");
 
     if (window.editImageArray.length === 0) {
         $container.hide();

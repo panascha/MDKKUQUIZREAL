@@ -464,7 +464,7 @@ window.studyEnsureModals = function () {
             <div style="display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--color-border-soft);">
                 <i class="fas fa-layer-group" style="color:#7C3AED;"></i>
                 <h3 id="study-editor-title" style="margin:0;flex:1;font-size:1.1rem;">แก้ไขชุด</h3>
-                <button id="study-editor-close" class="btn-xs" style="background:var(--color-surface-2);color:var(--color-text);">ปิด</button>
+                <button id="study-editor-close" data-dialog-close class="btn-xs" style="background:var(--color-surface-2);color:var(--color-text);">ปิด</button>
             </div>
             <div id="study-editor-body" style="padding:12px 16px;display:flex;flex-direction:column;gap:8px;"></div>
             <div style="padding:12px 16px;border-top:1px solid var(--color-border-soft);">
@@ -474,15 +474,15 @@ window.studyEnsureModals = function () {
             </div>
         </div>
     </div>
-    <div id="study-picker-overlay" class="study-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:12100;padding:20px;box-sizing:border-box;overflow:auto;">
+    <div id="study-picker-overlay" data-dialog-form class="study-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:12100;padding:20px;box-sizing:border-box;overflow:auto;">
         <div class="study-modal" style="max-width:680px;margin:20px auto;background:var(--color-surface);border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,0.3);overflow:hidden;">
             <div style="display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--color-border-soft);">
                 <i class="fas fa-fire" style="color:#7C3AED;"></i>
                 <h3 id="study-picker-title" style="margin:0;flex:1;font-size:1.1rem;">เลือกคลัสเตอร์ข้อออกบ่อย</h3>
-                <button id="study-picker-close" class="btn-xs" style="background:var(--color-surface-2);color:var(--color-text);">ปิด</button>
+                <button id="study-picker-close" data-dialog-close class="btn-xs" style="background:var(--color-surface-2);color:var(--color-text);">ปิด</button>
             </div>
             <div id="study-picker-namewrap" style="padding:10px 16px 0;">
-                <input id="study-picker-name" type="text" placeholder="ชื่อชุด" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:1rem;">
+                <input id="study-picker-name" type="text" aria-label="ชื่อชุด" placeholder="ชื่อชุด" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:1rem;">
             </div>
             <div id="study-picker-body" style="padding:12px 16px;max-height:52vh;overflow:auto;display:flex;flex-direction:column;gap:6px;"></div>
             <div style="padding:12px 16px;border-top:1px solid var(--color-border-soft);display:flex;flex-direction:column;gap:8px;">
@@ -497,12 +497,12 @@ window.studyEnsureModals = function () {
             </div>
         </div>
     </div>
-    <div id="wrong-picker-overlay" class="study-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:12100;padding:20px;box-sizing:border-box;overflow:auto;">
+    <div id="wrong-picker-overlay" data-dialog-form class="study-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:12100;padding:20px;box-sizing:border-box;overflow:auto;">
         <div class="study-modal" style="max-width:680px;margin:20px auto;background:var(--color-surface);border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,0.3);overflow:hidden;">
             <div style="display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--color-border-soft);">
                 <i class="fas fa-history" style="color:var(--color-primary);"></i>
                 <h3 style="margin:0;flex:1;font-size:1.1rem;">ฝึกข้อที่เคยผิด — เลือกข้อ</h3>
-                <button id="wrong-picker-close" class="btn-xs" style="background:var(--color-surface-2);color:var(--color-text);">ปิด</button>
+                <button id="wrong-picker-close" data-dialog-close class="btn-xs" style="background:var(--color-surface-2);color:var(--color-text);">ปิด</button>
             </div>
             <div id="wrong-picker-body" style="padding:12px 16px;max-height:52vh;overflow:auto;display:flex;flex-direction:column;gap:6px;"></div>
             <div style="padding:12px 16px;border-top:1px solid var(--color-border-soft);display:flex;gap:8px;flex-wrap:wrap;">

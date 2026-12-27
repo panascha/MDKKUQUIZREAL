@@ -3,7 +3,11 @@
        ========================================= */
 
     /* DARK theme Overrides */
+    /* iframe ของ Google คงเป็น light ไม่งั้นเบราว์เซอร์ใส่พื้นขาวทึบให้ */
+    [data-theme="dark"] iframe { color-scheme: light; }
+
     [data-theme="dark"] {
+        color-scheme: dark;
         --color-background: #0f172a;
         --color-surface: #1e293b;
         --color-surface-2: #263145;

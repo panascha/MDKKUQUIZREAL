@@ -121,7 +121,7 @@ $(function () {
         if (!$('#meq-recall-input-wrap').is(':visible')) return;
         if (e.code !== 'Space' && e.key !== ' ') return;
         var tag = document.activeElement && document.activeElement.tagName;
-        if (tag === 'TEXTAREA' || tag === 'INPUT') return;
+        if (tag === 'TEXTAREA' || tag === 'INPUT' || window.isDialogOpen()) return;
         e.preventDefault();
         window.revealMeqChoices();
     });

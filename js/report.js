@@ -155,6 +155,7 @@ $(function () {
         if (!res || res.result !== 'success') {
             // ผู้ใช้อาจกดซ่อนหน้าต่างไประหว่างส่ง — เปิดกลับมาพร้อมข้อความเดิม
             $('#report-card').stop(true, true).fadeIn();
+            window.markDialogUnsaved(document.getElementById('report-card'));
             Swal.fire({
                 icon: 'error',
                 title: 'ยังยืนยันไม่ได้ว่าส่งถึง',

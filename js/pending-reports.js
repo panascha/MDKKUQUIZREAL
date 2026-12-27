@@ -72,12 +72,12 @@ window.renderPendingReportsEntryPoints = function () {
 window._ensurePendingReportsOverlay = function () {
     if (document.getElementById('pending-reports-overlay')) return;
     var html =
-        '<div id="pending-reports-overlay" style="display:none; position:fixed; inset:0; z-index:12000; background:rgba(17,24,39,0.55); padding:0; box-sizing:border-box;">' +
+        '<div id="pending-reports-overlay" aria-label="ข้อที่รอตรวจสอบ (เฉลยผิด)" style="display:none; position:fixed; inset:0; z-index:12000; background:rgba(17,24,39,0.55); padding:0; box-sizing:border-box;">' +
           '<div style="background:var(--color-surface,#fff); max-width:820px; margin:0 auto; height:100%; display:flex; flex-direction:column; box-shadow:0 0 40px rgba(0,0,0,0.3);">' +
             '<div style="flex:0 0 auto; display:flex; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--color-border-soft,#e5e7eb); background:#fee2e2; color:#7f1d1d;">' +
               '<i class="fas fa-clipboard-check" style="font-size:1.3rem;"></i>' +
               '<b style="font-size:1.25rem; flex:1;">ข้อที่รอตรวจสอบ (เฉลยผิด)</b>' +
-              '<button id="pending-reports-close" aria-label="ปิด" style="background:none; border:none; color:#7f1d1d; font-size:1.5rem; cursor:pointer; line-height:1;">&times;</button>' +
+              '<button id="pending-reports-close" data-dialog-close aria-label="ปิด" style="background:none; border:none; color:#7f1d1d; font-size:1.5rem; cursor:pointer; line-height:1;">&times;</button>' +
             '</div>' +
             '<div id="pending-reports-body" style="flex:1 1 auto; overflow-y:auto; padding:14px 16px; box-sizing:border-box;"></div>' +
             '<div style="flex:0 0 auto; padding:12px 16px; border-top:1px solid var(--color-border-soft,#e5e7eb); background:var(--color-surface-2,#f9fafb); font-size:1.05rem; color:#533f03; text-align:center;">' +
@@ -93,10 +93,6 @@ window._ensurePendingReportsOverlay = function () {
     // คลิกฉากหลัง (นอกกล่อง) = ปิด
     $('#pending-reports-overlay').on('click', function (e) {
         if (e.target === this) window.closePendingReportsOverlay();
-    });
-    // ESC ปิด
-    $(document).on('keydown.pendingreports', function (e) {
-        if (e.key === 'Escape' && $('#pending-reports-overlay').is(':visible')) window.closePendingReportsOverlay();
     });
 };
 
@@ -146,7 +142,7 @@ window.renderPendingReportsList = function () {
     if (!$body.find('#pending-reports-controls').length) {
         $body.html(
             '<div id="pending-reports-controls" style="position:sticky; top:-14px; z-index:2; background:var(--color-surface,#fff); padding:8px 0 10px; margin:-2px 0 8px; border-bottom:1px solid var(--color-border-soft,#e5e7eb); display:flex; flex-wrap:wrap; gap:8px; align-items:center;">' +
-              '<input id="pending-reports-search" type="text" placeholder="ค้นหาโจทย์ / เฉลยที่เสนอ..." style="flex:1 1 180px; min-width:140px; padding:7px 12px; border:1px solid var(--color-border-soft,#d1d5db); border-radius:20px; font-size:1rem;">' +
+              '<input id="pending-reports-search" data-dialog-filter type="text" placeholder="ค้นหาโจทย์ / เฉลยที่เสนอ..." style="flex:1 1 180px; min-width:140px; padding:7px 12px; border:1px solid var(--color-border-soft,#d1d5db); border-radius:20px; font-size:1rem;">' +
               '<select id="pending-reports-lecture" style="flex:0 1 auto; max-width:55%; padding:7px 10px; border:1px solid var(--color-border-soft,#d1d5db); border-radius:20px; font-size:1rem; background:#fff;"></select>' +
               '<label style="display:flex; align-items:center; gap:5px; font-size:0.95rem; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="pending-reports-hidevoted"> ซ่อนข้อที่โหวตแล้ว</label>' +
             '</div>' +
