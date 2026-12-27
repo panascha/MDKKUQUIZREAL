@@ -225,6 +225,7 @@ window.renderSimilarPanel = function () {
     const myYear = parseInt(window.similarYearOf(q), 10);
     const otherYears = window.getHighYieldInfo(q).years.filter(y => y !== myYear);
     $('#similar-strip-label').empty().append('<i class="fas fa-fire"></i> ', document.createTextNode('ข้อแฝด ' + twins.length + ' ข้อ จาก ปี ' + otherYears.join(', ')));
+    $('#similar-strip-drill').toggle(window.twinDrillOrder().length > 0);
     $panel.show();
 };
 
@@ -399,24 +400,32 @@ window.twinChoiceList = function (q) {
     return ((q && q.choices) || '').split('///').map(s => s.trim()).filter(Boolean);
 };
 
+// ตำแหน่งใน _similarPanelSims ที่ทำได้จริง — ข้อที่ยังไม่มีรูปถูกข้ามเฉพาะตอนทำ ยังอยู่ในหน้าเทียบและในจำนวนปีที่ออกซ้ำ
+window.twinDrillOrder = function () {
+    return (window._similarPanelSims || []).map((s, i) => i).filter(i => !window.isMissingImage(window._similarPanelSims[i].q));
+};
+
 window.openTwinDrill = function (idx) {
     const cur = window.APP.current_question;
     const sims = window._similarPanelSims || [];
     if (!(cur && (cur.state || window.APP.isShowingAllAnswers) && Number.isInteger(idx) && sims[idx])) return;
     const twin = sims[idx].q;
+    const order = window.twinDrillOrder();
+    const pos = order.indexOf(idx);
+    if (pos < 0) return;
     window._twinDrill = { idx: idx, qid: twin.questionId, picked: null, correct: null };
 
     const done = (window.APP.currentQuestions || []).some(x => x.questionId === twin.questionId && x.state);
     const $modal = $('#similar-preview-modal').removeClass('compare-wide').addClass('drill-mode');
     $('#similar-preview-body').html(`
         <div class="twin-drill-head">
-            <span>⚡ ข้อแฝด ${idx + 1} / ${sims.length}</span>
+            <span>⚡ ข้อแฝด ${pos + 1} / ${order.length}</span>
             ${window.similarYearChip(twin)}
             ${done ? '<span class="twin-done-badge">เคยทำแล้วในชุดหลัก</span>' : ''}
         </div>
         ${window.buildSimilarPreviewHtml(twin, { drill: true })}
         <div class="twin-drill-footer">
-            <button id="twin-next-btn" class="twin-btn"${idx === sims.length - 1 ? ' disabled' : ''}>แฝดถัดไป <i class="fas fa-chevron-right"></i></button>
+            <button id="twin-next-btn" class="twin-btn"${pos === order.length - 1 ? ' disabled' : ''}>แฝดถัดไป <i class="fas fa-chevron-right"></i></button>
             <button id="twin-compare-btn" class="twin-btn" style="display:none;">🔍 เทียบ 2 ข้อ</button>
         </div>`);
 
@@ -429,19 +438,19 @@ window.openTwinDrill = function (idx) {
         $box.html('<div class="twin-drill-note">ข้อนี้ไม่มีตัวเลือก</div>');
     } else {
         // สลับลำดับเฉพาะรอบนี้ ไม่เก็บ/ไม่แตะ APP._choiceOrder*
-        const order = choices.map((c, i) => i);
-        for (let i = order.length - 1; i > 0; i--) {
+        const shuffled = choices.map((c, i) => i);
+        for (let i = shuffled.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
-            const t = order[i]; order[i] = order[j]; order[j] = t;
+            const t = shuffled[i]; shuffled[i] = shuffled[j]; shuffled[j] = t;
         }
-        order.forEach((ci, pos) => {
+        shuffled.forEach((ci, slot) => {
             const raw = choices[ci];
             const text = raw.replace(/^[A-E]\s*[\.\)]\s*/i, '');
             let body;
             if (window.isUrl(raw)) body = `<img src="${window.transformUrl(raw)}" alt="">`;
             else if (raw.startsWith('<svg')) body = `<div>${raw}</div>`;
             else body = `<span>${text}</span>`;
-            const $btn = $(`<button type="button" class="twin-choice"><b>${String.fromCharCode(65 + pos)}</b>${body}</button>`);
+            const $btn = $(`<button type="button" class="twin-choice"><b>${String.fromCharCode(65 + slot)}</b>${body}</button>`);
             $btn.attr('data-answer', raw);
             $box.append($btn);
         });
@@ -482,7 +491,8 @@ window.twinDrillPick = function (val) {
 
 window.twinDrillNext = function () {
     const d = window._twinDrill;
-    if (d && d.idx + 1 < (window._similarPanelSims || []).length) window.openTwinDrill(d.idx + 1);
+    const next = d ? window.twinDrillOrder().find(i => i > d.idx) : undefined;
+    if (next !== undefined) window.openTwinDrill(next);
 };
 
 window.closeTwinDrill = function () {
@@ -945,7 +955,7 @@ $(function () {
     });
 
     $('#similar-strip-drill').on('click', function () {
-        if (typeof window.openTwinDrill === 'function') window.openTwinDrill(0);
+        window.openTwinDrill(window.twinDrillOrder()[0]);
     });
     $('#similar-strip-compare').on('click', function () {
         window.openSimilarCompare(0);

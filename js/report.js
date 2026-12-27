@@ -1,9 +1,17 @@
 // REFACTOR/js/report.js
 
+window._reportSending = false;
+
+// คืน true เมื่อเปิดฟอร์มให้ข้อ q แล้ว — ผู้เรียกต้องเช็คก่อนเติมข้อความลงฟอร์ม
 window.openReportModal = function (q) {
     if (!q || !q.problem) {
         Swal.fire("ไม่พบข้อมูลคำถาม");
-        return;
+        return false;
+    }
+    // การเปิดฟอร์มล้างช่องข้อความ ซึ่งยังต้องใช้อยู่ถ้ารายงานที่กำลังส่งไม่สำเร็จ
+    if (window._reportSending) {
+        window.bgToast.fire({ icon: 'info', title: 'กำลังส่งรายงานก่อนหน้า รอสักครู่' });
+        return false;
     }
 
     window.APP.modalTargetQuestion = JSON.parse(JSON.stringify(q));
@@ -51,6 +59,7 @@ window.openReportModal = function (q) {
     $('#report-correct-choice-select').append(selectOptions);
 
     $('#report-card').fadeIn();
+    return true;
 };
 
 $(function () {
@@ -62,7 +71,8 @@ $(function () {
         $('#report-card').fadeOut();
     });
 
-    $('#submit-report').off('click').on('click', () => {
+    $('#submit-report').off('click').on('click', async () => {
+        if (window._reportSending) return;
         const q = window.APP.modalTargetQuestion;
 
         if (!q) {
@@ -117,18 +127,42 @@ $(function () {
 
         const suggestedExplainValue = $('#report-suggest-explain-input').val().trim();
 
-        window.saveReportToGoogleSheet(
-            subjectFrom,
-            categoryString,
-            q.questionId,
-            q.problem,
-            questionImagesString,
-            allChoices,
-            suggestedChoice,
-            reportTextValue,
-            new Date().toLocaleString("en-US", { timeZone: "Asia/Bangkok" }),
-            suggestedExplainValue
-        );
+        const $btn = $('#submit-report');
+        const btnLabel = $btn.text();
+        window._reportSending = true;
+        $btn.prop('disabled', true).text('กำลังส่ง...');
+        let res = null;
+        try {
+            res = await window.saveReportToGoogleSheet(
+                subjectFrom,
+                categoryString,
+                q.questionId,
+                q.problem,
+                questionImagesString,
+                allChoices,
+                suggestedChoice,
+                reportTextValue,
+                new Date().toLocaleString("en-US", { timeZone: "Asia/Bangkok" }),
+                suggestedExplainValue
+            );
+        } catch (error) {
+            console.error('submitReport failed:', error);
+        } finally {
+            window._reportSending = false;
+            $btn.prop('disabled', false).text(btnLabel);
+        }
+
+        if (!res || res.result !== 'success') {
+            // ผู้ใช้อาจกดซ่อนหน้าต่างไประหว่างส่ง — เปิดกลับมาพร้อมข้อความเดิม
+            $('#report-card').stop(true, true).fadeIn();
+            Swal.fire({
+                icon: 'error',
+                title: 'ยังยืนยันไม่ได้ว่าส่งถึง',
+                text: ((res && res.message) || 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้') + ' — ข้อความที่พิมพ์ยังอยู่ กดส่งอีกครั้งได้',
+                confirmButtonText: 'ตกลง'
+            });
+            return;
+        }
 
         $('#report-card').fadeOut();
         Swal.fire({

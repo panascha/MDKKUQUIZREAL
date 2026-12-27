@@ -1744,13 +1744,17 @@ $(function () {
         window.prevQuestion();
     });
 
-    // --- ระบบจับการแสดงผลผิดพลาดของภาพโจทย์ ---
-    $('#question-image').on('error', function () {
-        const src = $(this).attr('src');
-        if (src && src !== "") {
-            window.logFeature('IMG_ERROR', { target: window.APP.current_question.questionId || "Unknown", result: 'Load Failed', url: src });
-        }
-    });
+    // --- จดรูปข้อสอบที่โหลดไม่ขึ้น (โจทย์ ตัวเลือก เฉลย ข้อแฝด ค้นหา) พร้อมรหัสข้อ ---
+    // error ของรูปไม่ bubble จึงต้องดักแบบ capture; backend เก็บแค่ข้อความ feature (200 ตัวอักษร) จึงใส่รายละเอียดไว้ในนั้น
+    const loggedImgErrors = new Set();
+    document.addEventListener('error', function (e) {
+        const src = e.target && e.target.tagName === 'IMG' && e.target.getAttribute('src');
+        if (!src || loggedImgErrors.has(src) || navigator.onLine === false) return;
+        const q = window.findQuestionByImage(src);
+        if (!q) return;
+        loggedImgErrors.add(src);
+        window.logFeature(('IMG_ERROR ' + q.questionId + ' ' + src).slice(0, 200));
+    }, true);
 
     // --- ปุ่มควบคุมโหมดการสุ่มข้อสอบ ---
     $('#toggle-random-btn').on('click', function () {

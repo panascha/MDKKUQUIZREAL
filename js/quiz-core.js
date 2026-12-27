@@ -587,6 +587,14 @@ window.isMissingImage = function (q) {
     return parts.length > 0 && parts.every(s => /require_img/i.test(s));
 };
 
+// ข้อที่ใช้รูป src (ที่ผ่าน transformUrl แล้ว) — เช็คข้อที่เปิดอยู่ก่อน เพราะหลายข้อใช้รูปเดียวกันได้
+window.findQuestionByImage = function (src) {
+    const drive = String(src).match(/^https:\/\/lh3\.googleusercontent\.com\/d\/([^=\/?]+)/);
+    const key = drive ? drive[1] : src;
+    return [window.APP.current_question].concat(window.APP.allQuestions || []).find(q => q && q.questionId !== undefined &&
+        [q.img, q.choices, q.answer, q.explain, q.problem].some(v => String(v || '').includes(key)));
+};
+
 // ข้อทั้งหมดของวิชาที่ทำได้จริง — ใช้ทั้งตอนสร้างชุดและตอนนับจำนวน
 window.getPlayableQuestions = function () {
     return (window.APP.allQuestions || []).filter(q => !window.isMissingImage(q));

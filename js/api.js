@@ -191,12 +191,7 @@ window.saveReportToGoogleSheet = async function (from, category, questionId, que
         suggestedExplain: suggestedExplain || ""
     };
 
-    try {
-        await window.sendWithRetry(data);
-        console.log("Report saved successfully");
-    } catch (error) {
-        console.error("Error saving report after retries:", error);
-    }
+    return window.sendWithRetry(data);
 };
 // ─────────────────────────────────────────────────────────────────────────────
 // SUPABASE READ LAYER — Phase 1 ฝั่ง REAL, slice `questions` เท่านั้น

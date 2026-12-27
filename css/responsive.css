@@ -22,6 +22,11 @@
             z-index: 2147483647 !important;
         }
 
+        /* .modal-card ด้านบนอยู่ชั้นสูงสุด กล่องข้อความจึงต้องเท่ากัน (อยู่ท้าย body เลยขึ้นทับ) */
+        .swal2-container {
+            z-index: 2147483647 !important;
+        }
+
         #quiz-container {
             width: 100%;
         }

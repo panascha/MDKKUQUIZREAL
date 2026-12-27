@@ -289,7 +289,7 @@ $(function () {
         const q = window.APP.current_question;
         const res = q && window._aiVerifyMemo[window._aivMemoKey(q.questionId)];
         if (!res) return;
-        window.openReportModal(q);
+        if (!window.openReportModal(q)) return;
         const v = res.verified || {};
         const ch = res.choices || [];
         $('#report_text').val('AI ตรวจแล้วเห็นต่างจากเฉลย: เฉลยในระบบ = ' + (ch[res.dbAnswerIndex] || '') + ' / AI เห็นว่า = ' + (ch[v.verifiedAnswer] || ''));
