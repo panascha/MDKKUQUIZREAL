@@ -180,7 +180,8 @@ window.loadProgressFromCache = async function () {
         const reorderedQuestions = [];
         savedState.currentQuestionsState.forEach(savedQ => {
             const originalQ = window.APP.allQuestions.find(q => q.questionId === savedQ.questionId);
-            if (originalQ) {
+            // ข้อที่ยังไม่มีรูปไม่กลับเข้าชุด เว้นแต่ตอบไปแล้ว (ไม่ทิ้งคำตอบเดิม)
+            if (originalQ && (savedQ.state || !window.isMissingImage(originalQ))) {
                 reorderedQuestions.push({
                     ...originalQ,
                     state: savedQ.state,
@@ -210,7 +211,10 @@ window.loadProgressFromCache = async function () {
 
         if (window.APP.currentQuestions.length > 0) window.preloadQuizImages(window.APP.currentQuestions);
         // clamp: ถ้าแอดมินลบ/แก้ข้อ ทำให้ reorderedQuestions สั้นลง questionIndex เดิมอาจเกินขอบเขต
-        window.APP.questionIndex = Math.min(savedState.questionIndex || 0, reorderedQuestions.length - 1);
+        // หาตำแหน่งจาก questionId ก่อน เพราะข้อที่หายไปก่อนหน้าทำให้ลำดับเลื่อน
+        const savedCurrent = savedState.currentQuestionsState[savedState.questionIndex || 0];
+        const currentPos = savedCurrent ? reorderedQuestions.findIndex(q => q.questionId === savedCurrent.questionId) : -1;
+        window.APP.questionIndex = currentPos !== -1 ? currentPos : Math.min(savedState.questionIndex || 0, reorderedQuestions.length - 1);
         // คำนวณคะแนนใหม่จากข้อที่เหลือจริง — ไม่เชื่อ savedState.score ตรงๆ (กัน score เกิน เช่น 45/40 หลังข้อถูกลบ)
         window.APP.score = reorderedQuestions.filter(q => q.state && q.select === q.answer).length;
         window.APP.isRandomized = savedState.isRandomized;

@@ -415,7 +415,7 @@ window.renderAttributeFilterUI = function () {
     const selected = window.getAttrSelected();
     const topicOpen = $('#attr-topic-details').prop('open');
     const ctx = window.getAttrTierInfo();
-    const facets = window.computeAttributeFacets(window.APP.allQuestions || [], selected);
+    const facets = window.computeAttributeFacets(window.getPlayableQuestions(), selected);
 
     $container.html(window.buildAttributeFilterHTML(facets, selected, ctx, { topicOpen }));
 
@@ -492,7 +492,7 @@ window.renderAccordionUI = function (data) {
 
     const categoryStats = {};
     if (typeof window.APP.allQuestions !== 'undefined' && window.APP.allQuestions.length > 0) {
-        window.APP.allQuestions.forEach(q => {
+        window.getPlayableQuestions().forEach(q => {
             const cats = Array.isArray(q.category) ? q.category : [q.category];
             const realCats = cats.filter(c => c && c !== 'Uncategorized');
             const isSplit = realCats.length > 1;
@@ -715,7 +715,7 @@ window.renderAccordionUI = function (data) {
     // ไม่มีแท็บ = ไม่มีที่ให้เปิดตัวเลือก "รวมข้อ AI" → ไม่กรอง
     window.APP.lectureCatIds = new Set(!useTabs ? [] : sgList.filter(sg => sg.variant === 'lec')
         .flatMap(sg => sg.accordions.flatMap(a => a.categories.map(c => c.categoryId))));
-    const lecAiCount = (window.APP.allQuestions || []).filter(q => window.isAiQuestion(q) &&
+    const lecAiCount = window.getPlayableQuestions().filter(q => window.isAiQuestion(q) &&
         [].concat(q.category).some(c => window.APP.lectureCatIds.has(c))).length;
     const lecAiToggle = lecAiCount === 0 ? '' : `
         <label class="lec-ai-label"><input type="checkbox" id="lec-ai-toggle"> รวมข้อ AI (${lecAiCount} ข้อ)</label>`;
@@ -1600,7 +1600,8 @@ $(function () {
 
             window.APP.currentQuestions = newOrderedQuestions;
             window.APP.score = newScore;
-            window.APP.questionIndex = state.index || 0;
+            const importedPos = newOrderedQuestions.findIndex(q => q.questionId === state.order[state.index || 0]);
+            window.APP.questionIndex = importedPos !== -1 ? importedPos : Math.min(state.index || 0, Math.max(0, newOrderedQuestions.length - 1));
 
             $('#score').text(`คะแนน: ${window.APP.score}/${window.APP.currentQuestions.length}`);
             window.showQuestion();

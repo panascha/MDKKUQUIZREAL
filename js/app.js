@@ -430,8 +430,8 @@ window.applyPendingUpdates = function () {
             window.APP.currentQuestions[curIdx] = Object.assign({}, newQ, curPreserved);
         } else if (isNewGlobally) {
             // ข้อใหม่ทั้งระบบ (ไม่เคยมีมาก่อน) — ต่อท้ายชุดข้อสอบปัจจุบันเฉพาะถ้าตรงกับตัวกรองหมวดที่เลือกอยู่
-            var matchesActiveFilter = true;
-            if (window.APP.filterMode === 'category') {
+            var matchesActiveFilter = !window.isMissingImage(newQ);
+            if (matchesActiveFilter && window.APP.filterMode === 'category') {
                 var selectedCategoryIds = $('input[type="checkbox"][name="category"]:checked').map(function () {
                     return this.value;
                 }).get();

@@ -86,8 +86,8 @@ window.getWrongPracticeQids = function () {
     const out = [];
     Object.keys(log).forEach(key => {
         const q = byId[key];
-        if (q) out.push(q.questionId);
-        else { delete log[key]; pruned = true; }
+        if (!q) { delete log[key]; pruned = true; }
+        else if (!window.isMissingImage(q)) out.push(q.questionId);
     });
     if (pruned) window.setCacheDB('wrong_history_' + subj, log).catch(() => { });
     return out;
@@ -441,9 +441,15 @@ window.openCustomSet = async function (setId) {
         window.renderMySetsList();
         return;
     }
+    // ข้อที่ยังไม่มีรูปแค่ไม่เปิดให้ทำ — คง qids ในชุดไว้ เติมรูปแล้วกลับมาเอง
+    const playable = valid.map(id => byId[String(id)]).filter(q => !window.isMissingImage(q));
+    if (!playable.length) {
+        window.bgToast.fire({ icon: 'info', title: 'ทุกข้อในชุดนี้ยังไม่มีรูปประกอบ' });
+        return;
+    }
     if (window.APP.filterMode === 'wrong-practice') window.APP.filterMode = 'category';
-    window.studyLoadQuestions(valid.map(id => byId[String(id)]));
-    window.bgToast.fire({ icon: 'success', title: 'เปิดชุด: ' + set.name + ' (' + valid.length + ' ข้อ)' });
+    window.studyLoadQuestions(playable);
+    window.bgToast.fire({ icon: 'success', title: 'เปิดชุด: ' + set.name + ' (' + playable.length + ' ข้อ)' });
 };
 
 window.deleteCustomSet = async function (setId) {

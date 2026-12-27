@@ -567,9 +567,20 @@ window.isAiQuestion = function (q) {
     return [].concat(q.category || []).some(c => /by[ _]ai/i.test(c));
 };
 
+// ข้อที่ต้องใช้รูปแต่ยังไม่มีรูปในระบบ (img มีแต่ป้าย require_img) — ตอบไม่ได้ จึงไม่เข้าชุดและไม่ถูกนับจนกว่าจะเติมรูป
+window.isMissingImage = function (q) {
+    const parts = String(q.img || '').split('///').map(s => s.trim()).filter(Boolean);
+    return parts.length > 0 && parts.every(s => /require_img/i.test(s));
+};
+
+// ข้อทั้งหมดของวิชาที่ทำได้จริง — ใช้ทั้งตอนสร้างชุดและตอนนับจำนวน
+window.getPlayableQuestions = function () {
+    return (window.APP.allQuestions || []).filter(q => !window.isMissingImage(q));
+};
+
 // ข้อ q นับเป็นของหมวด catId ไหม — ข้อ AI ในหมวดเลกเชอร์นับเฉพาะตอนเปิด includeLecAi
 window.isInCategoryPool = function (q, catId, includeLecAi = window.APP.includeLecAi) {
-    if (![].concat(q.category || []).includes(catId)) return false;
+    if (window.isMissingImage(q) || ![].concat(q.category || []).includes(catId)) return false;
     return includeLecAi || !window.APP.lectureCatIds.has(catId) || !window.isAiQuestion(q);
 };
 
@@ -653,7 +664,7 @@ window.updateQuestionSet = function (shouldSort = true, shouldShow = true) {
         }).get();
 
         if (selectedCategoryIds.length === 0) {
-            window.APP.currentQuestions = window.APP.allQuestions.map(q => ({
+            window.APP.currentQuestions = window.getPlayableQuestions().map(q => ({
                 ...q,
                 attemptCount: 0,
                 failCount: 0
@@ -695,13 +706,13 @@ window.updateQuestionSet = function (shouldSort = true, shouldShow = true) {
         const totalSelectedCount = selectedYears.length + selectedGroups.length + selectedSuffixes.length + selectedTopics.length;
 
         if (totalSelectedCount === 0) {
-            window.APP.currentQuestions = window.APP.allQuestions.map(q => ({
+            window.APP.currentQuestions = window.getPlayableQuestions().map(q => ({
                 ...q,
                 attemptCount: 0,
                 failCount: 0
             }));
         } else {
-            window.APP.currentQuestions = window.APP.allQuestions.filter(q => {
+            window.APP.currentQuestions = window.getPlayableQuestions().filter(q => {
                 const meta = window.parseQuestionMetadata(q);
 
                 const matchYear = selectedYears.length === 0 || selectedYears.includes(meta.year);
