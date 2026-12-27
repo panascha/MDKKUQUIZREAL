@@ -1056,7 +1056,7 @@ window.saveEditChanges = async function () {
                 text: expired
                     ? 'เข้าสู่ระบบหมดอายุ กดบันทึกอีกครั้งเพื่อล็อกอินใหม่'
                     : (unsure ? 'เซิร์ฟเวอร์ไม่ตอบกลับ กดบันทึกซ้ำได้: ' : '') + err.message,
-                // didDestroy ทำงานแม้กล่องถูก toast อื่นแทนที่ (didClose/.then ไม่) / setTimeout รอให้กล่องเดิมหลุดจาก DOM ก่อนถาม isDialogOpen
+                // didDestroy ทำงานแม้กล่องถูก toast อื่นแทนที่ (didClose ไม่ทำงาน) / setTimeout รอให้กล่องเดิมหลุดจาก DOM ก่อนถาม isDialogOpen (.then มาเร็วไป)
                 didDestroy: () => setTimeout(() => {
                     // ฟอร์มที่ปิดไปยังอยู่ใน DOM พร้อมสิ่งที่พิมพ์ เปิดกลับมาได้ถ้ายังไม่ได้เปิดข้ออื่นทับ
                     if (window.choiceImagesData !== formImages || window.isDialogOpen()) return;
