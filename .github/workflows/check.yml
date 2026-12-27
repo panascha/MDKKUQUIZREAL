@@ -1,0 +1,21 @@
+name: check
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/check.cjs
+      - run: node tools/hooks-test.cjs
+      - name: HTML sanitiser
+        run: |
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/t" jsdom@26.1.0
+          NODE_PATH="$RUNNER_TEMP/t/node_modules" node tools/safe-html-test.cjs
