@@ -1,6 +1,11 @@
 /* Modals: Shell, Vote, Report, Import
        8. Modal Styles
        ========================================= */
+    /* กล่องข้อความต้องอยู่เหนือหน้าต่างทุกบาน (ค่าเดิมของ SweetAlert2 คือ 1060 / หน้าต่างแก้ไข 2050 / study-sets.js 12100) */
+    .swal2-container {
+        z-index: 13000 !important;
+    }
+
     .modal-card {
         display: none;
         position: fixed;

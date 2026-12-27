@@ -922,7 +922,8 @@ window.saveEditChanges = async function () {
     });
 
     // --- STEP 3: ทำงานเบื้องหลัง (Background Thread Async Task) ---
-    let savedToServer = false;
+    const formImages = window.choiceImagesData; // openEditModal สร้าง object ใหม่ทุกครั้ง ⇒ ยังเป็นตัวเดิม = ฟอร์มยังไม่ถูกวาดทับ
+    let savedToServer = false, asked = false, res = null;
     (async () => {
         try {
             const routeHints = window.getUploadRouteHints();
@@ -971,7 +972,8 @@ window.saveEditChanges = async function () {
             const serializedExplain = window.serializeExplain(explainText, finalExplainMedia);
 
             // 3.4 ส่งชุดคำสั่งอัปเดตข้อมูลทั้งหมดลงฐานแผ่นงาน Google Sheets
-            const res = await window.sendWithRetry({
+            asked = true;
+            res = await window.sendWithRetry({
                 action: 'editQuestion',
                 sessionToken: window.EDIT_SESSION.sessionToken,
                 data: {
@@ -1023,21 +1025,44 @@ window.saveEditChanges = async function () {
                     title: `บันทึกและเชื่อมโยงข้อสอบ ${qId} สำเร็จ!`,
                     timer: 2000
                 });
+            } else {
+                throw new Error(res.message || 'บันทึกไม่สำเร็จ');
             }
         } catch (err) {
             console.error("Background sync failed for question:", qId, err);
             // ย้อนข้อมูลกลับเฉพาะกรณีที่ยังไม่ได้บันทึกขึ้นเซิร์ฟเวอร์ — ถ้าเซิร์ฟเวอร์รับไปแล้วแต่มาพังตอนซิงค์ทีหลัง
             // การย้อนกลับจะทำให้ข้อมูลในเครื่องต่างจากของจริงบนเซิร์ฟเวอร์
-            if (!savedToServer && preEditSnapshot) {
+            if (savedToServer) {
+                window.bgToast.fire({
+                    icon: "warning",
+                    title: `บันทึกข้อสอบ ${qId} แล้ว แต่อัปเดตหน้าจอไม่ครบ`,
+                    text: err.message,
+                    timer: 6000
+                });
+                return;
+            }
+            if (preEditSnapshot) {
                 window.applyQuestionPatchLocally(qId, preEditSnapshot);
                 window.showQuestion(false);
                 window.showSubmission($('#submission-filter').val());
             }
-            window.bgToast.fire({
-                icon: "error",
-                title: `ซิงค์ข้อสอบ ${qId} ล้มเหลว!`,
-                text: err.message,
-                timer: 6000
+
+            // ส่งไปแล้วแต่ไม่ได้คำตอบ: GAS อาจเขียนเสร็จแล้ว response หาย
+            const unsure = asked && !res;
+            const expired = !window.EDIT_SESSION.isLoggedIn; // sendWithRetry ออกจากระบบให้เมื่อเซิร์ฟเวอร์บอกว่าหมดอายุ
+            Swal.fire({
+                icon: 'error',
+                title: (unsure ? 'ไม่แน่ใจว่าบันทึกแล้วหรือยัง: ข้อ ' : 'ยังไม่ได้บันทึกข้อ ') + qId,
+                text: expired
+                    ? 'เข้าสู่ระบบหมดอายุ กดบันทึกอีกครั้งเพื่อล็อกอินใหม่'
+                    : (unsure ? 'เซิร์ฟเวอร์ไม่ตอบกลับ กดบันทึกซ้ำได้: ' : '') + err.message,
+                // didDestroy ทำงานแม้กล่องถูก toast อื่นแทนที่ (didClose/.then ไม่) / setTimeout รอให้กล่องเดิมหลุดจาก DOM ก่อนถาม isDialogOpen
+                didDestroy: () => setTimeout(() => {
+                    // ฟอร์มที่ปิดไปยังอยู่ใน DOM พร้อมสิ่งที่พิมพ์ เปิดกลับมาได้ถ้ายังไม่ได้เปิดข้ออื่นทับ
+                    if (window.choiceImagesData !== formImages || window.isDialogOpen()) return;
+                    $('#quiz-edit-modal').css('display', 'flex').hide().fadeIn(250);
+                    window.markDialogUnsaved(document.getElementById('quiz-edit-modal'));
+                }, 0)
             });
         }
     })();
