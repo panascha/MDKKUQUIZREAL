@@ -19,6 +19,14 @@
         letter-spacing: -0.01em;
     }
 
+    .live-count-badge {
+        float: right;
+        margin-left: 8px;
+        font-size: 0.85em;
+        font-weight: 600;
+        color: var(--color-primary);
+    }
+
     #selected-category-status {
         margin-top: 12px;
         margin-bottom: 16px;

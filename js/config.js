@@ -16,6 +16,9 @@ window.USE_SUPABASE_QUESTIONS = true;
 // ลำดับหมวดที่นักศึกษาเห็นมาจาก v_categories."SheetOrder" (007_structure_readpath.sql)
 window.USE_SUPABASE_STRUCTURE = true;
 
+// จำนวนคนทำข้อสอบต่อวิชา (js/live-count.js) — false = ไม่ส่ง event quiz_answer และไม่ดึงตัวเลข
+window.USE_LIVE_COUNT = true;
+
 // PostgREST ตัดผลลัพธ์ที่ 1000 แถวเสมอ — ต้องเดินหน้าเองด้วย limit/offset
 window.SUPABASE_PAGE_SIZE = 1000;
 

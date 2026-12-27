@@ -254,6 +254,7 @@ window.filterSubjectOptions = function (selectedYear, activeSubjectId) {
         });
         // อัปเดต badge รีวิวตามวิชาที่เลือก (ครอบทั้ง initial load + เปลี่ยนชั้นปี — change event ไม่ยิงตอน set ด้วยโค้ด)
         if (typeof window.renderSubjectReviewBadge === 'function') window.renderSubjectReviewBadge($select.val());
+        if (typeof window.renderLiveCounts === 'function') window.renderLiveCounts(); // ตัวเลขอาจมาก่อนรายชื่อวิชา
     }
 };
 
@@ -314,6 +315,7 @@ window.fillSubjectPickerList = function (subjects) {
             const yearLabel = s.year ? `[${window.yearDisplayLabel(s.year)}] ` : '';
             $list.append(
                 $('<button type="button"></button>')
+                    .attr('data-subject-id', s.id)
                     .css({
                         display: 'block', width: '100%', textAlign: 'left',
                         margin: '4px 0', padding: '10px 12px',
@@ -329,6 +331,7 @@ window.fillSubjectPickerList = function (subjects) {
                     })
             );
         });
+        if (typeof window.renderLiveCounts === 'function') window.renderLiveCounts();
     };
 
     const years = [...new Set(subjects.map(s => s.year).filter(Boolean))]
