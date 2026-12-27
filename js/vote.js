@@ -117,7 +117,12 @@ window.submitVoteData = async function (categoryArray, q, shouldRefreshUI = fals
     };
 
     try {
-        await window.sendWithRetry(payload);
+        const res = await window.sendWithRetry(payload);
+        // เซิร์ฟเวอร์ปฏิเสธได้ (เช่น หัวข้อถูกลบไปแล้ว) — ห้ามแก้หมวดในเครื่องหรือขึ้นว่าสำเร็จ
+        if (!res || res.result !== 'success') {
+            Swal.fire({ icon: 'error', title: 'บันทึกโหวตไม่สำเร็จ', text: (res && res.message) || 'กรุณาลองใหม่อีกครั้ง' });
+            return;
+        }
 
         // เพิ่มหมวดลง q ในเครื่องเฉพาะโหวตเห็นด้วย (delta > 0) — downvote ไม่ควรเพิ่มหมวดที่ผู้ใช้บอกว่าผิด
         // แก้ผ่าน applyQuestionPatchLocally — q ที่ส่งเข้ามาอาจเป็นสำเนาจาก allQuestions หรือ currentQuestions
@@ -311,7 +316,7 @@ window.addVoteRow = function (preSelectedSubjectId = null) {
     let subjectOptions = `<option value="">-- เลือกวิชา --</option>`;
     subjects.forEach(s => {
         const selected = (preSelectedSubjectId && String(s.id) === String(preSelectedSubjectId)) ? 'selected' : '';
-        subjectOptions += `<option value="${window.escHtml(s.id)}" ${selected}>${s.id} - ${s.name}</option>`;
+        subjectOptions += `<option value="${window.escHtml(s.id)}" ${selected}>${window.escHtml(s.id)} - ${window.escHtml(s.name)}</option>`;
     });
 
     const rowHtml = `
@@ -353,7 +358,7 @@ window.addVoteRow = function (preSelectedSubjectId = null) {
 
             if (groups.length > 0) {
                 groups.forEach(g => {
-                    $groupSelect.append(`<option value="${window.escHtml(g)}">${g}</option>`);
+                    $groupSelect.append(`<option value="${window.escHtml(g)}">${window.escHtml(g)}</option>`);
                 });
                 $groupSelect.prop('disabled', false);
 
@@ -388,7 +393,7 @@ window.addVoteRow = function (preSelectedSubjectId = null) {
             });
 
             uniqueCats.forEach(t => {
-                $categorySelect.append(`<option value="${window.escHtml(t.categoryId)}">${t.categoryName}</option>`);
+                $categorySelect.append(`<option value="${window.escHtml(t.categoryId)}">${window.escHtml(t.categoryName)}</option>`);
             });
             $categorySelect.prop('disabled', false);
 

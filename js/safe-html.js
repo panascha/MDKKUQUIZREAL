@@ -3,53 +3,91 @@
 // ต้องโหลดหลัง purify.min.js และก่อน config.js / db.js / api.js
 //
 // ข้อสอบมี HTML/SVG จริงปนอยู่ และถูกแสดงด้วย .html() หลายสิบจุด จึงกรองที่ "ทางเข้า" (cleanDeep ใน getCacheDB,
-// fetchGAS, sendWithRetry, Supabase fetch) แทนการไล่แก้ทุกจุด. ข้อความที่ไม่มีโค้ดอันตรายจะได้ string เดิมกลับไปทุกตัวอักษร:
-//   - คำตอบเทียบกับตัวเลือกด้วย === และหน้าแก้ไขบันทึกค่ากลับลงฐานข้อมูล
-//   - "pH <pKa" หน้าตาเหมือน tag แต่ไม่ใช่ ห้ามหาย
+// fetchGAS, sendWithRetry, Supabase fetch) แทนการไล่แก้ทุกจุด. ผลของ cleanHtml มีได้ 2 แบบเท่านั้น:
+//   1. ทุก tag ผ่าน SIMPLE_TAG (HTML จัดหน้าทั่วไป, attribute ใน list) → string เดิม
+//   2. นอกนั้น → ผลลัพธ์ของ DOMPurify เสมอ (ห้ามคืนของเดิมโดยดูว่า DOMPurify ลบอะไร: มันไม่รายงานครบ)
+// "<" ที่ไม่ได้เปิด tag จริง ("pH <pKa", "<Normal>") หรือ tag ที่ไม่มี ">" ปิด กลายเป็น &lt; — แสดงผลเป็นข้อความตามเดิม
+// และต่อกับ string อื่นหรือ /// แล้วไม่กลายเป็น tag. answer กับ choices ผ่านฟังก์ชันเดียวกันจึงยังเทียบกันด้วย === ได้
 // cleanDeep กันได้เฉพาะ tag — ค่าที่ใส่ใน attribute (title="...", onclick="f('...')") ต้องใช้ escHtml เสมอ
 
 (function () {
-    var RISKY_TAGS = /^(script|iframe|frame|frameset|object|embed|applet|link|meta|base|form|input|button|textarea|select|foreignobject|animate|set|template|noscript|noembed|noframes|xmp|plaintext|portal|handler|listener)$/i;
-    var URL_ATTRS = /^(href|xlink:href|src|srcset|action|formaction|data|poster|background|from|to|values|by)$/i;
+    // ชื่อ tag ที่มีจริง ชื่ออื่นถือเป็นข้อความ. ขาดชื่อไหนไป = tag นั้นแสดงเป็นตัวหนังสือ ไม่ใช่ช่องโหว่
+    var KNOWN = {};
+    ('a abbr acronym address applet area article aside audio b base basefont bdi bdo big blink blockquote body br button canvas ' +
+     'caption center cite code col colgroup command content data datalist dd del details dfn dialog dir div dl dt element em ' +
+     'embed fieldset figcaption figure font footer form frame frameset h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe ' +
+     'image img input ins kbd label legend li link main map mark marquee math menu menuitem meta meter nav nobr noembed noframes ' +
+     'noscript object ol optgroup option output p param picture plaintext pre progress q rp rt ruby s samp script section select ' +
+     'shadow slot small source spacer span strike strong style sub summary sup svg table tbody td template textarea tfoot th ' +
+     'thead time title tr track tt u ul var video wbr xmp ' +
+     'altglyph animate animatecolor animatemotion animatetransform circle clippath cursor defs desc ellipse filter flowroot ' +
+     'foreignobject g glyph glyphref hatch hkern image line lineargradient marker mask mesh metadata mpath path pattern polygon ' +
+     'polyline radialgradient rect set solidcolor stop switch symbol text textpath tref tspan use view vkern ' +
+     'mi mn mo ms mtext mrow mfrac msqrt mroot msub msup msubsup munder mover munderover mtable mtr mtd mspace mstyle mpadded ' +
+     'mphantom menclose mfenced semantics annotation').split(' ').forEach(function (n) { KNOWN[n] = 1; });
 
-    function riskyAttr(name, value) {
-        var v = String(value || '');
-        if (/^on/i.test(name) || /^srcdoc$/i.test(name)) return true;
-        // attribute ที่มี < > ข้างใน: ถ้าโค้ดปลายทางแทรก <mark>/<br> ลงใน string จะหลุดออกจาก attribute ได้
-        if (/[<>]/.test(v)) return true;
-        return URL_ATTRS.test(name) && /^(javascript|vbscript|data):/i.test(v.replace(/[\u0000-\u0020\u00a0]/g, ''));
-    }
+    var ATTR = '\\s+[a-z][a-z-]*(?:\\s*=\\s*(?:"[^"<>]*"|\'[^\'<>]*\'|[^\\s"\'<>=`]+))?';
+    var SIMPLE_TAG = new RegExp('^</?(?:b|i|u|s|br|p|em|strong|sub|sup|ul|ol|li|span|div|table|thead|tbody|tr|td|th|hr|h[1-6]|' +
+        'img|a|small|big|mark|font|center|code|pre|blockquote|del)((?:' + ATTR + ')*)\\s*/?>', 'i');
+    var SIMPLE_ATTR = /^(style|class|alt|title|width|height|border|colspan|rowspan|align|valign|cellpadding|cellspacing|color|size|face|loading|target|rel|src|href)$/i;
+    // ไม่มี : และ & = path ธรรมดา (javascript: และ &#106;avascript: จึงไม่ผ่าน)
+    var SIMPLE_URL = /^(?:https?:\/\/.*|data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+\/=\s]*|[^:&\u0000-\u001f]*)$/i;
 
-    function riskyRemoval(r) {
-        if (r.attribute) return riskyAttr(r.attribute.name, r.attribute.value);
-        var el = r.element;
-        if (!el || el.nodeType !== 1) return false;
-        if (RISKY_TAGS.test(el.nodeName)) return true;
-        return Array.prototype.some.call(el.attributes || [], function (a) { return riskyAttr(a.name, a.value); });
+    function simpleAttrs(attrs) {
+        var re = /([a-z][a-z-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>=`]+)))?/gi, m;
+        while ((m = re.exec(attrs))) {
+            if (!SIMPLE_ATTR.test(m[1])) return false;
+            if (/^(src|href)$/i.test(m[1]) && !SIMPLE_URL.test(m[2] || m[3] || m[4] || '')) return false;
+        }
+        return true;
     }
 
     var hooked = false;
     function purify(s) {
         if (!hooked) {
             window.DOMPurify.addHook('uponSanitizeAttribute', function (node, ev) {
+                var svg = node.namespaceURI === 'http://www.w3.org/2000/svg';
+                // attribute ที่มี < > ข้างใน: ถ้าโค้ดปลายทางแทรก <mark>/<br> ลงใน string จะหลุดออกจาก attribute ได้
                 if (/[<>]/.test(ev.attrValue)) ev.keepAttr = false;
+                // <use> อ้างได้เฉพาะของใน SVG เดียวกัน
+                else if (/^use$/i.test(node.nodeName) && /href$/i.test(ev.attrName) && !/^\s*#/.test(ev.attrValue)) ev.keepAttr = false;
+                // DOMPurify ตัด id ที่ชนกับชื่อใน document (เช่น marker id="head") ทำให้ลูกศรหาย; id ใน SVG ทับ document.* ไม่ได้
+                else if (svg && ev.attrName === 'id') ev.forceKeepAttr = true;
             });
             hooked = true;
         }
-        // FORCE_BODY: ไม่งั้น <script>/<style> ที่อยู่หน้าสุดถูกย้ายไป <head> แล้วหายไปโดยไม่ลงบันทึกใน removed
-        return window.DOMPurify.sanitize(s, { FORCE_BODY: true, FORBID_TAGS: ['form', 'input', 'button', 'textarea', 'select'] });
+        // FORCE_BODY: ไม่งั้นช่องว่าง/<style> ที่อยู่หน้าสุดหาย
+        return window.DOMPurify.sanitize(s, {
+            FORCE_BODY: true, ADD_TAGS: ['use'], ADD_ATTR: ['target'],
+            FORBID_TAGS: ['form', 'input', 'button', 'textarea', 'select']
+        });
     }
 
     function cleanPart(s) {
-        // tag จัดรูปแบบเปล่าๆ ไม่มี attribute ปลอดภัยอยู่แล้ว — ไม่ต้องเสียเวลา parse
-        var rest = s.replace(/<\/?(?:b|i|u|br|p|em|strong|sub|sup|ul|ol|li)\s*\/?>/gi, '');
-        if (!/<[a-z!\/?]/i.test(rest)) return s;
+        if (s.indexOf('<') === -1) return s;
         if (!window.DOMPurify || !window.DOMPurify.isSupported) return s.replace(/</g, '&lt;');
-        var out = purify(s);
-        return window.DOMPurify.removed.some(riskyRemoval) ? out : s;
+        var out = '', from = 0, simple = true, lastGt = s.lastIndexOf('>'), at;
+        while ((at = s.indexOf('<', from)) !== -1) {
+            out += s.slice(from, at);
+            from = at + 1;
+            var next = s.charAt(from);
+            // "<" ท้าย string ต่อกับ string ถัดไปเป็น tag ได้; "< 5" กับ "<90" ไม่มีทางเป็น tag
+            if (next && !/[a-z\/!?]/i.test(next)) { out += '<'; continue; }
+            var head = s.substr(at, 40);
+            var name = /^<\/?([a-z][^\s\/>]*)/i.exec(head);
+            var real = at < lastGt && (name ? KNOWN.hasOwnProperty(name[1].toLowerCase()) : /^<(!--|!doctype|!\[CDATA\[|\?xml)/i.test(head));
+            if (/^<[a-z][^\s\/>]*\s+[^\sa-z\/>]/i.test(head)) real = false; // "<P 10>" = เปอร์เซ็นไทล์
+            if (!real) { out += '&lt;'; continue; }
+            var m = simple && SIMPLE_TAG.exec(s.slice(at, s.indexOf('>', at) + 1));
+            if (m && simpleAttrs(m[1])) { out += m[0]; from = at + m[0].length; }
+            else { simple = false; out += '<'; }
+        }
+        out += s.slice(from);
+        return simple ? out : purify(out);
     }
 
     // กรองแยกทีละส่วนของ /// เพื่อให้ตัวเลือกใน choices กับ answer ได้ผลเหมือนกัน
+    // ทุกส่วนที่กรองแล้วไม่มี tag ค้าง จึงต่อกลับแบบไหนก็ไม่เกิด tag ใหม่
     window.cleanHtml = function (s) {
         if (typeof s !== 'string' || s.indexOf('<') === -1) return s;
         return s.split('///').map(cleanPart).join('///');
@@ -82,10 +120,12 @@
     };
 
     // URL ที่จะไปอยู่ใน src="..." / onclick="f('...')" — encode ตัวที่ใช้หลุดออกจาก string ได้ และไม่รับ scheme ที่รันโค้ด
+    // &#39; / &quot; ใน attribute ถูกแปลงเป็นเครื่องหมายคำพูดก่อน JS อ่าน จึง encode & ที่ขึ้นต้น entity ด้วย (& คั่น query คงเดิม)
     window.safeUrl = function (u) {
-        var s = String(u == null ? '' : u);
+        var s = String(u == null ? '' : u).replace(/&(?:amp;)+/gi, '&');
         if (/^(javascript|vbscript|data:text)/i.test(s.replace(/[\u0000-\u0020\u00a0]/g, ''))) return '';
-        return s.replace(/["'<>`\\]/g, function (c) { return '%' + c.charCodeAt(0).toString(16).toUpperCase(); });
+        return s.replace(/&(?=#|[a-z][a-z0-9]*;|(?:quot|lt|gt)(?![a-z0-9=]))/gi, '%26')
+            .replace(/["'<>`\\]/g, function (c) { return '%' + c.charCodeAt(0).toString(16).toUpperCase(); });
     };
 })();
 

@@ -70,7 +70,7 @@ Image URLs from Google Drive are transformed via `window.transformUrl()` to use 
 
 - **All JS functions must be `window.*`** — no `const`/`let` at module scope for shared functions, or they won't be accessible cross-file.
 - **Extend `showQuestion`, `submitQuestion`, `updateQuestionSet` with `window.addHook(name, { before(args), after(args, beforeValue) })`**, never by reassigning them (`tools/hooks-test.cjs` fails if you do). `after` hooks run in script load order, `before` hooks in reverse; a hook that throws is logged and skipped.
-- **HTML safety**: everything read from GAS, Supabase or the IndexedDB cache goes through `cleanDeep` (in `api.js`/`db.js`), so stored HTML/SVG can be rendered. A new data source must call it too. `cleanDeep` does not protect attributes: values in `title="..."`, `data-x="..."` need `escHtml()`, values inside an inline handler string (`onclick="f('...')"`) need `escJs()`, URLs need `safeUrl()`/`transformUrl()`.
+- **HTML safety**: everything read from GAS, Supabase or the IndexedDB cache goes through `cleanDeep` (in `api.js`/`db.js`), so stored HTML/SVG can be rendered. A new data source must call it too. `cleanHtml` returns the same string only when every tag is plain formatting HTML; anything else is DOMPurify's output, and a `<` that opens no real tag (`pH <pKa`, `<P10`) becomes `&lt;`. Never go back to "return the original if DOMPurify removed nothing dangerous": its `removed` list is incomplete. `cleanDeep` does not protect attributes: values in `title="..."`, `data-x="..."` need `escHtml()`, values inside an inline handler string (`onclick="f('...')"`) need `escJs()`, URLs need `safeUrl()`/`transformUrl()`.
 - **CDN tags** carry a full version, `integrity` and `crossorigin`. When upgrading, recompute the hash (`openssl dgst -sha384 -binary FILE | openssl base64 -A`); a wrong hash blocks the file.
 - **Never intercept GAS requests in the service worker** — it explicitly passes through `script.google.com` calls.
 - **`///` is the data delimiter** for multi-value fields — never use commas or pipes inside question data.
@@ -81,7 +81,7 @@ Image URLs from Google Drive are transformed via `window.transformUrl()` to use 
 
 ## Checks
 
-`node tools/check.cjs` (syntax, missing files, SRI, `STATIC_ASSETS`, changelog version) needs nothing installed. `node tools/hooks-test.cjs` tests the hook registry. `tools/safe-html-test.cjs` needs jsdom, see its header. GitHub Actions (`.github/workflows/check.yml`) runs all of them on every push; it does not block the Pages deploy.
+`node tools/check.cjs` (syntax, missing files, SRI, `STATIC_ASSETS`, changelog version) needs nothing installed. `node tools/hooks-test.cjs` tests the hook registry. `tools/safe-html-test.cjs` (filter bypasses + fuzz) and `tools/page-test.cjs` (real page functions in jsdom) need jsdom/jquery, see their headers. GitHub Actions (`.github/workflows/check.yml`) runs all of them on every push; it does not block the Pages deploy.
 
 ## Known Open Issues (this repo)
 

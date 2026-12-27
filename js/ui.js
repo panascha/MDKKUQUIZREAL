@@ -359,7 +359,7 @@ window.buildAttributeFilterHTML = function (facets, selected, ctx, opts) {
     const chip = (dim, it, cls) => {
         const checked = selected[dim].includes(it.raw);
         const raw = esc(it.raw);
-        return `<label class="category-label attr-chip${it.count === 0 && !checked ? ' attr-chip-zero' : ''}"><input type="checkbox" name="filter-${dim}" id="filter-${dim}-${window.escHtml(raw)}" value="${window.escHtml(raw)}"${checked ? ' checked' : ''} style="display: none;"><span class="toggle-button ${cls}"><span class="attr-chip-label">${esc(window.formatAttrLabel(dim, it.raw, ctx))}</span> <span class="attr-chip-count">${it.count}</span></span></label>`;
+        return `<label class="category-label attr-chip${it.count === 0 && !checked ? ' attr-chip-zero' : ''}"><input type="checkbox" name="filter-${dim}" id="filter-${dim}-${raw}" value="${raw}"${checked ? ' checked' : ''} style="display: none;"><span class="toggle-button ${cls}"><span class="attr-chip-label">${esc(window.formatAttrLabel(dim, it.raw, ctx))}</span> <span class="attr-chip-count">${it.count}</span></span></label>`;
     };
     const chips = (dim, list, colorFn) => list.map(it => chip(dim, it, colorFn ? colorFn(it.raw) : 'cat-non')).join('');
 
