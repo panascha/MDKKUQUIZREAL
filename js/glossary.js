@@ -248,18 +248,6 @@ window.deleteGlossaryTerm = async function (gkey) {
     }
 };
 
-// §2.4: เปิด/ปิด panel — โหลด glossary ครั้งแรกที่เปิด (เผื่อยังไม่ถูก lazy-load จาก showQuestion)
-window.toggleGlossaryPanel = function () {
-    var $p = $('#glossary-panel');
-    $p.slideToggle(200, function () {
-        if ($p.is(':visible')) {
-            var subject = new URLSearchParams(location.search).get('subject') || '';
-            if (!window.APP._glossaryLoaded && !window.APP._glossaryLoading) window.loadGlossary(subject);
-            window.renderGlossaryList();
-        }
-    });
-};
-
 // §2.4: วาดรายการศัพท์แบบ flat + กรองด้วยช่องค้นหา (substring บน normalized en/th)
 window.renderGlossaryList = function () {
     var $c = $('#glossary-list-container');
@@ -514,11 +502,8 @@ $(document).on('click', '.glossary-known', function (e) {
 });
 
 // เปลี่ยนข้อ → ปิด popup/ชิปที่ค้าง (chips อ้าง currentQuestions ของข้อเดิม) + mark คำที่เคยแปล
-(function () {
-    var _orig = window.showQuestion;
-    if (typeof _orig !== 'function') return;
-    window.showQuestion = function (shouldFocus) {
-        _orig.call(this, shouldFocus);
+window.addHook('showQuestion', {
+    after: function (args) {
         window.hideGlossaryPopup();
         window.hideGlossaryChip();
         // preload glossary ครั้งเดียวต่อวิชา — hit-path (0 network) ต้องมี map ก่อนผู้ใช้แตะคำ; throttle 60s กันยิงรัวตอน backend ล่ม
@@ -537,5 +522,5 @@ $(document).on('click', '.glossary-known', function (e) {
         }
         // mark หลัง DOM ของข้อวาดเสร็จ (100ms > renderAllMath ที่ 50ms — ให้ KaTeX เสร็จก่อน)
         setTimeout(window.markGlossaryTerms, 120);
-    };
-})();
+    }
+});

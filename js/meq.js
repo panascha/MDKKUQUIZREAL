@@ -79,17 +79,11 @@ window.updateMeqModeButtonUI = function () {
 };
 
 // Hook showQuestion: apply/clear hidden-choices UI on every render (decorator pattern, mirrors chatbot.js/glossary.js)
-(function () {
-    var _orig = window.showQuestion;
-    if (typeof _orig !== 'function') {
-        console.warn('[MEQ] window.showQuestion not found at hook time — hidden-choices mode will not apply');
-        return;
+window.addHook('showQuestion', {
+    after: function (args) {
+        window.applyMeqModeUi(args[0] === undefined ? true : args[0]); // matches quiz-core.js's own shouldFocus=true default
     }
-    window.showQuestion = function (shouldFocus) {
-        _orig.call(this, shouldFocus);
-        window.applyMeqModeUi(shouldFocus === undefined ? true : shouldFocus); // matches quiz-core.js's own shouldFocus=true default
-    };
-})();
+});
 
 $(function () {
     window.updateMeqModeButtonUI();

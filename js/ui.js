@@ -359,7 +359,7 @@ window.buildAttributeFilterHTML = function (facets, selected, ctx, opts) {
     const chip = (dim, it, cls) => {
         const checked = selected[dim].includes(it.raw);
         const raw = esc(it.raw);
-        return `<label class="category-label attr-chip${it.count === 0 && !checked ? ' attr-chip-zero' : ''}"><input type="checkbox" name="filter-${dim}" id="filter-${dim}-${raw}" value="${raw}"${checked ? ' checked' : ''} style="display: none;"><span class="toggle-button ${cls}"><span class="attr-chip-label">${esc(window.formatAttrLabel(dim, it.raw, ctx))}</span> <span class="attr-chip-count">${it.count}</span></span></label>`;
+        return `<label class="category-label attr-chip${it.count === 0 && !checked ? ' attr-chip-zero' : ''}"><input type="checkbox" name="filter-${dim}" id="filter-${dim}-${window.escHtml(raw)}" value="${window.escHtml(raw)}"${checked ? ' checked' : ''} style="display: none;"><span class="toggle-button ${cls}"><span class="attr-chip-label">${esc(window.formatAttrLabel(dim, it.raw, ctx))}</span> <span class="attr-chip-count">${it.count}</span></span></label>`;
     };
     const chips = (dim, list, colorFn) => list.map(it => chip(dim, it, colorFn ? colorFn(it.raw) : 'cat-non')).join('');
 
@@ -538,12 +538,12 @@ window.renderAccordionUI = function (data) {
         const limitVal = window.getCategoryLimit(catId, poolSize); // อ่านจาก SSOT กัน state หายตอนรีเรนเดอร์
 
         return `
-            <div class="category-item" data-cat-id="${catId}" data-all="${poolSize}" data-ai="${window.APP.lectureCatIds.has(catId) ? stats.ai : 0}">
+            <div class="category-item" data-cat-id="${window.escHtml(catId)}" data-all="${poolSize}" data-ai="${window.APP.lectureCatIds.has(catId) ? stats.ai : 0}">
                 <label class="category-label">
-                    <input type="checkbox" name="category" id="cat-${catId}" data-category-id="${catId}" value="${catId}" style="display: none;">
+                    <input type="checkbox" name="category" id="cat-${window.escHtml(catId)}" data-category-id="${window.escHtml(catId)}" value="${window.escHtml(catId)}" style="display: none;">
                     <span class="toggle-button ${colorClass}">${window.formatCategoryDisplayName(catId, category.categoryName, { context: 'button' })} <span class="cat-count" data-total="${poolSize}">${displayCount}</span></span>
                 </label>
-                <div class="limit-stepper" data-cat-id="${catId}" data-max="${poolSize}" style="display: none;">
+                <div class="limit-stepper" data-cat-id="${window.escHtml(catId)}" data-max="${poolSize}" style="display: none;">
                     <button type="button" class="lim-btn" data-act="dec" title="ลดจำนวนข้อ">−</button>
                     <input type="text" class="lim-input" inputmode="decimal" value="${limitVal}">
                     <span class="lim-max">/${poolSize}</span>
@@ -1110,7 +1110,7 @@ window.updateSelectedCategoryStatus = function () {
 
                 $status.append(`
                     <button class="status-category-button" title="คลิกเพื่อเอาออก" 
-                            onclick="window.uncheckCategory('${categoryId.replace(/'/g, "\\'")}')">
+                            onclick="window.uncheckCategory('${window.escJs(categoryId)}')">
                         ${labelName} <i class="fas fa-times"></i>
                     </button>
                 `);
@@ -2332,7 +2332,7 @@ window.renderWeaknessStats = function () {
                 topicHtml += `
                     <div style="font-size: 0.82rem; color: var(--color-text, #0f172a);">
                         <div style="display: flex; justify-content: space-between; gap: 6px; margin-bottom: 2px;">
-                            <span title="${t.name}" style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">• ${t.name}</span>
+                            <span title="${window.escHtml(t.name)}" style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">• ${t.name}</span>
                             <span style="font-weight: 700; color: ${tColor}; flex-shrink: 0;">${t.correct}/${t.total} (${tPct}%)</span>
                         </div>
                         <div style="width: 100%; background: var(--color-surface-3, #e2e8f0); height: 4px; border-radius: 4px; overflow: hidden;">
@@ -2345,7 +2345,7 @@ window.renderWeaknessStats = function () {
             discHtml += `
                 <div style="margin-top: 10px;">
                     <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px;">
-                        <span title="${config.name}" style="display: inline-flex; align-items: center; gap: 4px; background: ${config.bg}; border: 1px solid ${config.border}; color: ${config.text}; font-size: 0.72rem; font-weight: 800; padding: 2px 8px; border-radius: 10px; flex-shrink: 0;">
+                        <span title="${window.escHtml(config.name)}" style="display: inline-flex; align-items: center; gap: 4px; background: ${config.bg}; border: 1px solid ${config.border}; color: ${config.text}; font-size: 0.72rem; font-weight: 800; padding: 2px 8px; border-radius: 10px; flex-shrink: 0;">
                             <i class="${config.icon}"></i> [${sfx}]
                         </span>
                         <span style="font-size: 0.82rem; font-weight: 700; color: ${dGrade.color};">${disc.correct}/${disc.total} ข้อ (${dPct}%)</span>
@@ -2361,7 +2361,7 @@ window.renderWeaknessStats = function () {
             <div style="background: var(--color-surface, #fff); border: 1.5px solid var(--color-border, #cbd5e1); padding: 14px; border-radius: var(--border-radius, 8px); box-shadow: var(--shadow-sm); box-sizing: border-box;">
                 <!-- ชั้นที่ 1: หัวการ์ด = ชุดข้อสอบ -->
                 <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px;">
-                    <span title="${set.name}" style="font-weight: 800; font-size: 1rem; color: var(--color-text, #0f172a); overflow-wrap: anywhere;">
+                    <span title="${window.escHtml(set.name)}" style="font-weight: 800; font-size: 1rem; color: var(--color-text, #0f172a); overflow-wrap: anywhere;">
                         <i class="fas fa-layer-group" style="color: var(--color-text-muted, #475569);"></i> ${set.name}
                     </span>
                     <span style="background: ${grade.bg}; color: ${grade.color}; border: 1px solid ${grade.border}; font-size: 0.72rem; padding: 2px 8px; border-radius: 10px; font-weight: 700; flex-shrink: 0;">

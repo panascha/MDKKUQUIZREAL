@@ -270,17 +270,11 @@ window.renderAiVerifyResult = function (res) {
     if (typeof window.renderAllMath === 'function') window.renderAllMath();
 };
 
-(function () {
-    var _orig = window.showQuestion;
-    if (typeof _orig !== 'function') {
-        console.warn('[AiVerify] window.showQuestion not found at hook time — panel will not render');
-        return;
-    }
-    window.showQuestion = function (shouldFocus) {
-        _orig.call(this, shouldFocus);
+window.addHook('showQuestion', {
+    after: function (args) {
         window.renderAiVerifyPanel();
-    };
-})();
+    }
+});
 
 $(function () {
     $('#ai-verify-panel').on('click', '#ai-verify-btn', window.runAiVerify);

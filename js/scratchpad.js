@@ -1858,19 +1858,15 @@
     });
 
     // Hook showQuestion: flush ข้อเก่า โหลดลายเส้นข้อใหม่ (decorator pattern เหมือน meq.js/glossary.js)
-    (function () {
-        var _orig = window.showQuestion;
-        if (typeof _orig !== 'function') {
-            console.warn('[Scratchpad] window.showQuestion not found at hook time');
-            return;
-        }
-        window.showQuestion = function (shouldFocus) {
-            // Phase 4 Q4: "ดูโน้ต" มีผลเฉพาะข้อเดิมที่ตอบแล้ว — ต้องรีเซ็ต "ก่อน" _orig เพราะ quiz-core อ่านค่านี้ตอนเรียงตัวเลือก
+    window.addHook('showQuestion', {
+        before: function () {
+            // Phase 4 Q4: "ดูโน้ต" มีผลเฉพาะข้อเดิมที่ตอบแล้ว — ต้องรีเซ็ตใน before เพราะ quiz-core อ่านค่านี้ตอนเรียงตัวเลือก
             // (ข้อ retry ของโหมดทวนข้อผิดมี questionId ซ้ำแต่ state=false → ถูกรีเซ็ตด้วยเงื่อนไข state)
             var next = window.APP.currentQuestions[window.APP.questionIndex];
             var st0 = state();
             if (!next || next.state !== true || !st0 || st0.qid !== next.questionId) window.APP._notesViewOn = false;
-            _orig.call(this, shouldFocus);
+        },
+        after: function () {
             if (!wrapper) return;
             updateNotesUI();
             updateToolbarState();
@@ -1881,6 +1877,6 @@
             if (st && st.qid === qid && st.subjectParam === subjectParam()) { scheduleRender(); return; }
             if (st) flush();
             loadForQuestion(qid);
-        };
-    })();
+        }
+    });
 })();

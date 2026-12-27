@@ -1,21 +1,5 @@
 // REFACTOR/js/chatbot.js — AI chat & retrieval engine
 
-// จำแนกประเภทคำถามนิสิต (keyword heuristic ไทย/อังกฤษ) → ใช้เลือกโมเดลอัตโนมัติ
-window.classifyQueryTask = function (query) {
-    var q = String(query || '').toLowerCase();
-    if (/คำนวณ|โด[สซ]|dose|dosage|gfr|clearance|anion gap|กี่\s*(มก|มล|กรัม|เท่า)|\d+\s*(mg|ml|meq|mmol|kg|%)/.test(q))
-        return { key: 'calculation', labelTh: 'คำนวณ' };
-    if (/ทำไม(ถึง)?ไม่ใช่|ไม่ใช่ข้อ|ข้อ\s*[a-e1-5ก-จ]|ผิดตรงไหน|ตัด\s*choice|choice\s*[a-e]|ต่างจากข้อ|ข้อไหนถูก/.test(q))
-        return { key: 'choice_analysis', labelTh: 'วิเคราะห์ตัวเลือก' };
-    if (/ช่วยจำ|วิธีจำ|จำยังไง|จำง่าย|mnemonic|ท่องจำ|เทคนิค(การ)?จำ/.test(q))
-        return { key: 'mnemonic', labelTh: 'เทคนิคช่วยจำ' };
-    if (/แปลว่า|แปลเป็น|ช่วยแปล|หมายถึงอะไร|หมายความว่า|translate|ภาษาอังกฤษเรียก|ศัพท์/.test(q))
-        return { key: 'translate', labelTh: 'แปล/ความหมายศัพท์' };
-    if (q.length <= 40 && /คืออะไร|นิยาม|definition|ค่าปกติ|normal (value|range)|เรียกว่าอะไร/.test(q))
-        return { key: 'quick_fact', labelTh: 'ข้อเท็จจริงสั้น' };
-    return { key: 'reasoning_deep', labelTh: 'อธิบายกลไก/วิเคราะห์เชิงลึก' };
-};
-
 // ตาราง preference: งานแต่ละแบบ → ลำดับ family โมเดลที่เหมาะ (match กับ catalog สดจาก backend)
 // catalog 2026-11-29 = 12 โมเดล (deepseek-v4.1-flash-maas, gemini-4-argon/hydrogen/carbon, gemini-3.8-flash,
 // gemma4-*, qwen3.8-27b, medgemma1.5-4b, grok-4.7, glm-5.2-maas) — Claude/GPT/Nova ฯลฯ ถูกถอดออกจาก gateway แล้ว
@@ -621,14 +605,8 @@ $(document).ready(function () {
 });
 
 // Hook showQuestion: โชว์ FAB + เคลียร์บทสนทนาเมื่อเปลี่ยนข้อ (สถานะเปิด/ปิด panel คงไว้ตาม localStorage)
-(function () {
-    var _orig = window.showQuestion;
-    if (typeof _orig !== 'function') {
-        console.warn('[Chatbot] window.showQuestion not found at hook time — panel will not auto-show');
-        return;
-    }
-    window.showQuestion = function (shouldFocus) {
-        _orig.call(this, shouldFocus);
+window.addHook('showQuestion', {
+    after: function (args) {
         $('#chatbot-fab').css('display', 'flex');
         // โชว์แบนเนอร์เฉพาะเมื่อ "เปลี่ยนข้อจริง" (questionId เปลี่ยน) ไม่ใช่ตอน re-render ข้อเดิม เช่นหลังตอบ (showQuestion ถูกเรียกซ้ำที่ quiz.js:311,529)
         var curQid = (window.APP.current_question && window.APP.current_question.questionId) || '';
@@ -652,5 +630,5 @@ $(document).ready(function () {
                 if (localStorage.getItem('mdkku_chatbot_open') === '1' && window.EDIT_SESSION && window.EDIT_SESSION.isLoggedIn) window.toggleChatbotPanel(true);
             } catch (e) { }
         }
-    };
-})();
+    }
+});

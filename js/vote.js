@@ -54,7 +54,7 @@ window.renderModalPendingVotes = function (data) {
 
         const $badge = $(`
             <div class="category-badge suggested" title="คลิกเพื่อโหวตเห็นด้วย">
-                ${categoryName} 
+                ${window.escHtml(categoryName)} 
                 <span class="vote-count-badge">${currentCount} <i class="fas fa-user"></i></span>
                 <span class="votes-remaining-text" style="font-size: 0.85rem; margin-left: 5px; color: #ffeb3b; font-weight: 700;">(${statusText})</span>
             </div>
@@ -70,7 +70,7 @@ window.renderModalPendingVotes = function (data) {
 
             Swal.fire({
                 title: 'คุณเห็นด้วยกับหัวข้อนี้หรือไม่?',
-                html: `หัวข้อ: <b>"${categoryName}"</b>`,
+                html: `หัวข้อ: <b>"${window.escHtml(categoryName)}"</b>`,
                 icon: 'question',
                 showDenyButton: true,
                 showCancelButton: true,
@@ -161,10 +161,6 @@ window.submitVoteData = async function (categoryArray, q, shouldRefreshUI = fals
     }
 };
 
-window.submitSingleVote = function (categoryId, q, shouldRefreshUI = false, delta = 1) {
-    window.submitVoteData([categoryId], q, shouldRefreshUI, delta);
-};
-
 window.renderVoteNotificationUI = function (questionId, data, isInitialLoad = true) {
     if (questionId !== window.APP.current_question.questionId) return;
     const $bar = $('#vote-notification-bar');
@@ -203,14 +199,14 @@ window.renderVoteNotificationUI = function (questionId, data, isInitialLoad = tr
 
     const html = `
         <div id="quick-vote-badge"
-            data-category-id="${topVote.categoryId}"
+            data-category-id="${window.escHtml(topVote.categoryId)}"
             style="margin-top: -10px; margin-bottom: 10px; padding: 10px 20px; border-radius: 25px; 
                  background-color: ${bgColor}; color: ${textColor}; font-weight: 700; 
                  display: flex; align-items: center; justify-content: center; cursor: pointer;
                  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1); border: 2px solid ${textColor};
                  transition: all 0.3s ease-in-out; z-index: 10;">
             <i class="fas fa-tags" style="margin-right: 8px;"></i>
-            <span style="font-size: 1.2rem; margin-right: 12px;">เสนอหัวข้อ: <b>${categoryName}</b></span>
+            <span style="font-size: 1.2rem; margin-right: 12px;">เสนอหัวข้อ: <b>${window.escHtml(categoryName)}</b></span>
             <span style="font-size: 1.1rem; font-weight: 600;">(${statusText})</span>
         </div>
     `;
@@ -224,7 +220,7 @@ window.renderVoteNotificationUI = function (questionId, data, isInitialLoad = tr
 
         Swal.fire({
             title: 'คุณเห็นด้วยกับหัวข้อนี้หรือไม่?',
-            html: `หัวข้อ: <b>"${catName}"</b>`,
+            html: `หัวข้อ: <b>"${window.escHtml(catName)}"</b>`,
             icon: 'question',
             showDenyButton: true,
             showCancelButton: true,
@@ -295,7 +291,7 @@ window.renderCurrentCategoryForModal = function (q) {
         return;
     }
     cats.forEach(catId => {
-        $container.append(`<span class="category-badge approved">${window.getCategoryNameById(catId)} <i class="fas fa-check"></i></span>`);
+        $container.append(`<span class="category-badge approved">${window.escHtml(window.getCategoryNameById(catId))} <i class="fas fa-check"></i></span>`);
     });
 };
 
@@ -315,7 +311,7 @@ window.addVoteRow = function (preSelectedSubjectId = null) {
     let subjectOptions = `<option value="">-- เลือกวิชา --</option>`;
     subjects.forEach(s => {
         const selected = (preSelectedSubjectId && String(s.id) === String(preSelectedSubjectId)) ? 'selected' : '';
-        subjectOptions += `<option value="${s.id}" ${selected}>${s.id} - ${s.name}</option>`;
+        subjectOptions += `<option value="${window.escHtml(s.id)}" ${selected}>${s.id} - ${s.name}</option>`;
     });
 
     const rowHtml = `
@@ -357,7 +353,7 @@ window.addVoteRow = function (preSelectedSubjectId = null) {
 
             if (groups.length > 0) {
                 groups.forEach(g => {
-                    $groupSelect.append(`<option value="${g}">${g}</option>`);
+                    $groupSelect.append(`<option value="${window.escHtml(g)}">${g}</option>`);
                 });
                 $groupSelect.prop('disabled', false);
 
@@ -392,7 +388,7 @@ window.addVoteRow = function (preSelectedSubjectId = null) {
             });
 
             uniqueCats.forEach(t => {
-                $categorySelect.append(`<option value="${t.categoryId}">${t.categoryName}</option>`);
+                $categorySelect.append(`<option value="${window.escHtml(t.categoryId)}">${t.categoryName}</option>`);
             });
             $categorySelect.prop('disabled', false);
 
@@ -552,20 +548,20 @@ window.openReportVoteModal = function (questionId, data) {
         listHtml += `
             <div style="margin-bottom: 16px; padding: 12px; background: #fff8f8; border-radius: 8px; border-left: 4px solid #e74a3b;">
                 <div style="font-size: 1.1rem; margin-bottom: 6px;">
-                    เสนอเฉลย: <b>${display}</b>
+                    เสนอเฉลย: <b>${window.escHtml(display)}</b>
                     <span style="margin-left: 8px; padding: 2px 8px; background: #6b7280; color: white; border-radius: 10px; font-size: 0.85rem;">
                         <i class="fas fa-users"></i> ${r.voteCount} โหวต
                     </span>
                 </div>
-                ${r.reportDetail ? `<div style="font-size: 0.9rem; color: #555; margin-bottom: 8px;">เหตุผล: ${r.reportDetail}</div>` : ''}
+                ${r.reportDetail ? `<div style="font-size: 0.9rem; color: #555; margin-bottom: 8px;">เหตุผล: ${window.escHtml(r.reportDetail)}</div>` : ''}
                 <div style="display: flex; gap: 8px;">
                     <button class="btn-report-vote"
-                        data-timestamp="${r.timestamp}" data-delta="1" data-qid="${questionId}"
+                        data-timestamp="${window.escHtml(r.timestamp)}" data-delta="1" data-qid="${window.escHtml(questionId)}"
                         style="padding: 6px 16px; border-radius: 20px; border: none; background: #22c55e; color: white; cursor: pointer; font-weight: 700;">
                         เห็นด้วย (+1)
                     </button>
                     <button class="btn-report-vote"
-                        data-timestamp="${r.timestamp}" data-delta="-1" data-qid="${questionId}"
+                        data-timestamp="${window.escHtml(r.timestamp)}" data-delta="-1" data-qid="${window.escHtml(questionId)}"
                         style="padding: 6px 16px; border-radius: 20px; border: none; background: #dc3545; color: white; cursor: pointer; font-weight: 700;">
                         ไม่เห็นด้วย (-1)
                     </button>

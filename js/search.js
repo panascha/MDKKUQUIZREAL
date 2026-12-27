@@ -573,7 +573,7 @@ $('#search-input').on('input', function () {
                     }
                 });
 
-                $chips.append(`<span class="suggestion-chip" data-word="${s}">
+                $chips.append(`<span class="suggestion-chip" data-word="${window.escHtml(s)}">
                         <span class="original-term">${originalWord}</span> <i class="fas fa-arrow-right"></i> <b>${s}</b>
                     </span>`);
             });

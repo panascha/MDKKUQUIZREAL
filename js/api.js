@@ -74,7 +74,7 @@ window.fetchGAS = async function (buildUrl, retries) {
             continue;
         }
 
-        return JSON.parse(text);
+        return window.cleanDeep(JSON.parse(text)); // กรองโค้ดอันตรายที่ทางเข้า — ดู safe-html.js
     }
 };
 
@@ -145,7 +145,7 @@ window.sendWithRetry = async function (payload, retries = 3, signal = null) {
 
         let resJson;
         try {
-            resJson = await response.json();
+            resJson = window.cleanDeep(await response.json());
         } catch (parseErr) {
             // GAS อาจตอบ 200 พร้อม HTML (transient overload) — ถือเป็น retryable
             if (i === retries - 1) throw parseErr;
@@ -258,7 +258,7 @@ async function sbRequest(path, init, retries) {
 
 window.sbFetch = async function (path, init, retries) {
     var response = await sbRequest(path, init, retries);
-    return response.json();
+    return window.cleanDeep(await response.json());
 };
 
 // ผลลัพธ์ถูกตัดที่ 1000 แถวเสมอ และต้องใช้ ?limit=&offset= — header Range ถูกเมิน
@@ -283,7 +283,7 @@ window.sbFetchPaged = async function (pathWithQuery) {
             if (total && total !== '*') expected = parseInt(total, 10);
         }
 
-        var page = await response.json();
+        var page = window.cleanDeep(await response.json());
         if (!Array.isArray(page)) throw new Error('[sbFetchPaged] ไม่ได้ array จาก ' + pathWithQuery.slice(0, 120));
         for (var i = 0; i < page.length; i++) out.push(page[i]);   // ห้าม spread — 1000 args ต่อรอบ
 
