@@ -8,13 +8,38 @@
     var KEEP_MS = 300000; // นับจากครั้งล่าสุดที่ดึงได้ = ค้างเลขเดิมไว้ราว 3 นาทีหลังพลาดครั้งแรก
     var counts = null, countsAt = 0, fails = 0, nextAt = 0, inFlight = false, stopped = false, barOnScreen = false;
 
+    var MIN_SHOWN = 3, MAX_SHOWN = 500, STORE_KEY = 'mdkku_live_counts';
+
+    // จำผลล่าสุดไว้ในแท็บ: เปิดหน้าใหม่หรือเปลี่ยนวิชาภายใน 2 นาทีไม่ต้องถาม backend ซ้ำ (รวมเวลารอหลังพลาดด้วย)
+    function save() {
+        try { sessionStorage.setItem(STORE_KEY, JSON.stringify({ counts: counts, countsAt: countsAt, fails: fails, nextAt: nextAt })); } catch (e) { /* storage ปิด/เต็ม: ถามใหม่ตามปกติ */ }
+    }
+    function restore() {
+        try {
+            var s = JSON.parse(sessionStorage.getItem(STORE_KEY)), now = Date.now();
+            // เวลาในอนาคตเกินจริง = นาฬิกาเครื่องถูกแก้ → ไม่ใช้
+            if (!s || !(s.nextAt <= now + MAX_WAIT_MS) || !(s.countsAt <= now)) return;
+            nextAt = s.nextAt; fails = Number(s.fails) || 0;
+            if (s.counts && now - s.countsAt <= KEEP_MS) { counts = s.counts; countsAt = s.countsAt; }
+        } catch (e) { /* ข้อมูลเสีย: เริ่มใหม่ */ }
+    }
+
+    // null = ไม่มีคน ; ไม่ถึง 3 คน backend บอกแค่ชื่อวิชา (กันเดาตัวคน)
+    function label(id) {
+        if (!counts || !Object.prototype.hasOwnProperty.call(counts, id)) return null;
+        var n = Number(counts[id]);
+        if (!(n >= 0)) return null;
+        return n < MIN_SHOWN ? 'น้อยกว่า ' + MIN_SHOWN + ' คน' : (n >= MAX_SHOWN ? MAX_SHOWN + '+' : n) + ' คน';
+    }
+
+    // วิชาใน URL เฉพาะที่มีจริง — ข้อความอื่นที่พิมพ์มาใน ?subject= ห้ามหลุดเข้า GA
     // ?subject=cvs เปิดวิชา CVS ได้ (api.js ไม่สนตัวพิมพ์) ตัวเลขจึงต้องนับรวมกัน
     function urlSubject() {
         var raw = (new URLSearchParams(window.location.search).get('subject') || '').trim();
         var known = ((window.APP && window.APP.allSubjectsList) || []).find(function (s) {
             return String(s.id).toUpperCase() === raw.toUpperCase();
         });
-        return known ? String(known.id) : raw.toUpperCase();
+        return known ? String(known.id) : '';
     }
 
     // เปิดแบบเลือกวิชา → วิชาใน URL ; โหมดทุกวิชา → วิชาของหมวดแรกที่รู้จักของข้อนั้น
@@ -46,7 +71,7 @@
     function rows() {
         var seen = {};
         return ((window.APP && window.APP.allSubjectsList) || []).filter(function (s) {
-            return s.id && counts && counts[s.id] > 0 && !seen[s.id] && (seen[s.id] = true);
+            return s.id && label(s.id) && !seen[s.id] && (seen[s.id] = true);
         }).map(function (s) { return { id: String(s.id), n: Number(counts[s.id]) }; })
             .sort(function (a, b) { return b.n - a.n || a.id.localeCompare(b.id); });
     }
@@ -65,17 +90,17 @@
                 icon.setAttribute('aria-hidden', 'true');
                 bar.appendChild(icon);
                 bar.appendChild(document.createTextNode(' คนทำข้อสอบใน 30 นาทีล่าสุด: ' +
-                    top.map(function (r) { return r.id + ' ' + r.n + ' คน'; }).join(' · ')));
+                    top.map(function (r) { return r.id + ' ' + label(r.id); }).join(' · ')));
             }
         }
         document.querySelectorAll('#sp-subject-list [data-subject-id]').forEach(function (btn) {
             var old = btn.querySelector('.live-count-badge');
             if (old) old.remove();
-            var n = counts && Number(counts[btn.getAttribute('data-subject-id')]);
-            if (!(n > 0)) return;
+            var text = label(btn.getAttribute('data-subject-id'));
+            if (!text) return;
             var badge = document.createElement('span');
             badge.className = 'live-count-badge';
-            badge.textContent = ' กำลังทำ ' + n + ' คน';
+            badge.textContent = ' กำลังทำ ' + text;
             btn.appendChild(badge);
         });
     };
@@ -100,6 +125,7 @@
             var data = JSON.parse(await res.text());
             if (data && data.result === 'success' && data.counts) {
                 counts = data.counts;
+                [].concat(data.low || []).forEach(function (id) { counts[id] = 0; }); // 0 = มีคนแต่ไม่ถึง 3
                 countsAt = Date.now();
                 fails = 0;
             } else if (data && data.message === 'not_configured') {
@@ -119,10 +145,12 @@
             inFlight = false;
         }
         nextAt = Date.now() + wait;
+        save();
         window.renderLiveCounts();
     };
 
     $(function () {
+        restore();
         var bar = document.getElementById('live-count-bar');
         if (bar && window.USE_LIVE_COUNT) bar.style.display = 'block'; // จองที่ 1 บรรทัดไว้ก่อน เนื้อหาข้างล่างไม่ขยับตอนเลขมา
         if (bar && typeof IntersectionObserver === 'function') {

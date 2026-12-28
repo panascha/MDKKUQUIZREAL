@@ -5,11 +5,12 @@ const core = js('quiz-core.js'), app = js('app.js');
 const fn = name => { const i = app.indexOf('window.' + name + ' = '); assert(i >= 0, name); return app.slice(i, app.indexOf('\n};', i) + 3); };
 const tick = () => new Promise(r => setTimeout(r, 20));
 
-async function page(search, reply) {
+async function page(search, reply, stored) {
     const w = new JSDOM('<body><div class="selection-container"><select id="year-select"></select><select id="subject-select"></select><div id="live-count-bar" style="display:none"></div></div>' +
         '<select id="sp-year-filter"><option value="">-</option></select><div id="sp-subject-list"></div></body>', { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://x.test/' + search }).window;
     w.eval(fs.readFileSync(require.resolve('jquery/dist/jquery.min.js'), 'utf8'));
     w.console.warn = () => {};
+    if (stored) w.sessionStorage.setItem('mdkku_live_counts', stored);
     w.clock = 1e12; w.Date.now = () => w.clock; w.eval('window.setInterval = () => 0');
     w.IntersectionObserver = class { constructor(cb) { w.show = on => cb([{ isIntersecting: on }]); } observe() { w.show(true); } };
     w.events = []; w.gtag = (...a) => w.events.push(a);
@@ -18,6 +19,7 @@ async function page(search, reply) {
     w.fetch = async (url, opt) => { assert.strictEqual(opt.priority, 'low'); assert(url.includes('action=getLiveCounts')); w.calls++; const r = w.reply(); if (r instanceof Error) throw r; return { text: async () => r }; };
     w.APPSCRIPT_URL = 'https://gas.test/exec'; w.USE_LIVE_COUNT = true; w.escHtml = s => String(s);
     w.APP = { globalStructure: { category: [{ categoryId: 'c1', subjectRef: 'RP' }] }, allSubjectsList: null };
+    if (stored) w.APP.allSubjectsList = SUBJECTS;
     w.eval(core.slice(0, core.indexOf('// REFACTOR/js/quiz-core.js')));
     w.eval("window.submitQuestion = window.hookable('submitQuestion', function () { if (window.pick) window.APP.current_question.state = true; });");
     w.eval(['yearSortKey', 'yearDisplayLabel', 'getSubjectPopularityCounts', 'sortSubjectsByPopularity', 'filterSubjectOptions', 'fillSubjectPickerList'].map(fn).join('\n'));
@@ -67,7 +69,7 @@ const bar = w => w.document.getElementById('live-count-bar');
     for (let i = 0; i < 80; i++) await w.after(15);
     assert.strictEqual(w.calls, 1);
     // แถบเลื่อนพ้นจอ (กำลังทำข้อสอบ) ⇒ ไม่ถาม ; กลับมาเห็น หรือเปิด popup เลือกวิชา ⇒ ถาม
-    w = await page('', ok({ CVS: 1 })); w.APP.allSubjectsList = SUBJECTS; w.document.getElementById('sp-subject-list').remove();
+    w = await page('', ok({ CVS: 3 })); w.APP.allSubjectsList = SUBJECTS; w.document.getElementById('sp-subject-list').remove();
     w.show(false); for (let i = 0; i < 80; i++) await w.after(15);
     assert.strictEqual(w.calls, 1, 'no request while the bar is off screen');
     w.show(true); await tick(); assert.strictEqual(w.calls, 2);
@@ -75,11 +77,38 @@ const bar = w => w.document.getElementById('live-count-bar');
     assert.strictEqual(w.calls, 3);
 
     // ?subject=cvs = วิชา CVS ทั้งตอนส่งและตอนแสดง
-    w = await page('?subject=cvs', ok({ RP: 9, CVS: 2 })); w.pick = true;
+    w = await page('?subject=cvs', ok({ RP: 9, CVS: 4 })); w.pick = true;
+    w.APP.allSubjectsList = SUBJECTS;
     w.APP.current_question = { questionId: 'q0', state: false }; w.submitQuestion(); assert.strictEqual(w.events[0][2].page_title, 'quiz:CVS');
-    w.APP.allSubjectsList = SUBJECTS; w.renderLiveCounts(); assert(bar(w).textContent.includes(': CVS 2'));
+    w.renderLiveCounts(); assert(bar(w).textContent.includes(': CVS 4'));
 
-    w = await page('?subject=RP', ok({}));
+    // ข้อความที่ไม่ใช่รหัสวิชาใน URL ห้ามหลุดเข้า GA (รวมตอนที่รายชื่อวิชายังไม่มา)
+    for (const list of [SUBJECTS, null]) {
+        w = await page('?subject=someone@example.com', ok({})); w.APP.allSubjectsList = list; w.pick = true;
+        w.APP.current_question = { questionId: 'q0', state: false, category: [] }; w.submitQuestion(); assert.deepStrictEqual(w.events, []);
+        w.APP.current_question = { questionId: 'q0', state: false, category: ['c1'] }; w.submitQuestion(); assert.strictEqual(w.events[0][2].page_title, 'quiz:RP');
+    }
+
+    // ไม่ถึง 3 คน / เลขสูงผิดปกติ
+    w = await page('', () => JSON.stringify({ result: 'success', counts: { CVS: 500 }, low: ['RP', 'constructor'] }));
+    w.APP.allSubjectsList = SUBJECTS; w.renderLiveCounts(); w.fillSubjectPickerList(SUBJECTS);
+    assert.strictEqual(bar(w).textContent, ' คนทำข้อสอบใน 30 นาทีล่าสุด: CVS 500+ คน · RP น้อยกว่า 3 คน');
+    assert.strictEqual(w.document.querySelector('[data-subject-id="RP"] .live-count-badge').textContent, ' กำลังทำ น้อยกว่า 3 คน');
+
+    // เปิดหน้าใหม่ในแท็บเดิม: ใช้ผลที่จำไว้ ไม่ถามซ้ำใน 2 นาที แล้วถามใหม่ตามปกติ
+    const kept = v => v.sessionStorage.getItem('mdkku_live_counts');
+    w = await page('', ok({ CVS: 7 })); const memo = kept(w); assert(memo);
+    w = await page('?subject=RP', ok({ CVS: 8 }), memo); w.renderLiveCounts();
+    assert.strictEqual(w.calls, 0, 'no request on a page load within 2 minutes'); assert(bar(w).textContent.includes('CVS 7'));
+    await w.after(100); assert.strictEqual(w.calls, 0); await w.after(21); assert.strictEqual(w.calls, 1); assert(bar(w).textContent.includes('CVS 8'));
+    // จำช่วงพักหลังพลาดด้วย แต่ยังกลับมาเอง ; ข้อมูลเสียหรือเวลาในอนาคตไม่ทำให้ค้าง
+    w = await page('', down); w = await page('', ok({ CVS: 9 }), kept(w)); assert.strictEqual(w.calls, 0);
+    for (let i = 0; i < 41; i++) await w.after(15); assert(bar(w).textContent.includes('CVS 9'));
+    for (const bad of ['{', 'null', '5', '{"nextAt":9e15,"countsAt":0}', '{"nextAt":0,"countsAt":9e15,"counts":{"CVS":99}}']) {
+        w = await page('', ok({ CVS: 9 }), bad); w.renderLiveCounts(); assert.strictEqual(w.calls, 1, bad); assert(bar(w).textContent.includes('CVS 9'));
+    }
+
+    w = await page('?subject=RP', ok({})); w.APP.allSubjectsList = SUBJECTS;
     // ส่ง: ครั้งเดียวต่อข้อ มีแค่รหัสวิชา ไม่ส่งถ้ายังไม่ได้เลือกคำตอบ
     const q = () => ({ questionId: 'q1', select: 'A', answer: 'A', state: false, category: ['zz', 'c1'] });
     w.APP.current_question = q(); w.pick = false; w.submitQuestion(); assert.strictEqual(w.events.length, 0);
