@@ -331,7 +331,7 @@ window.fillSubjectPickerList = function (subjects) {
                     })
             );
         });
-        if (typeof window.renderLiveCounts === 'function') window.renderLiveCounts();
+        if (typeof window.renderLiveCounts === 'function') { window.renderLiveCounts(); window.refreshLiveCounts(); }
     };
 
     const years = [...new Set(subjects.map(s => s.year).filter(Boolean))]

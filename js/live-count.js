@@ -2,15 +2,25 @@
 // ส่ง:   ตอบข้อสอบ 1 ข้อ → GA event `quiz_answer` ที่ page_title = 'quiz:<รหัสวิชา>'
 //        ส่งแค่รหัสวิชา ห้ามใส่อีเมล ชื่อ รหัสข้อ หรือคำตอบ
 // แสดง: GAS action=getLiveCounts (live-count.gs, cache 60 วิ) → #live-count-bar + ป้ายใน popup เลือกวิชา
-//        ดึงไม่ได้ / backend ยังไม่มี action นี้ / ยังไม่ตั้งค่า GA ⇒ ซ่อน ไม่ขึ้น error
+//        ดึงไม่ได้ ⇒ คงเลขเดิมไว้ไม่เกิน KEEP_MS แล้วเว้นว่าง ไม่ขึ้น error ; ลองใหม่ห่างขึ้นเรื่อย ๆ
 (function () {
-    var POLL_MS = 120000, TIMEOUT_MS = 20000, MAX_FAILS = 3, TOP_N = 5;
-    var counts = null, fails = 0, lastFetch = 0, inFlight = false;
+    var POLL_MS = 120000, TICK_MS = 15000, BUSY_MS = 30000, MAX_WAIT_MS = 600000, TIMEOUT_MS = 20000, TOP_N = 5;
+    var KEEP_MS = 300000; // นับจากครั้งล่าสุดที่ดึงได้ = ค้างเลขเดิมไว้ราว 3 นาทีหลังพลาดครั้งแรก
+    var counts = null, countsAt = 0, fails = 0, nextAt = 0, inFlight = false, stopped = false, barOnScreen = false;
+
+    // ?subject=cvs เปิดวิชา CVS ได้ (api.js ไม่สนตัวพิมพ์) ตัวเลขจึงต้องนับรวมกัน
+    function urlSubject() {
+        var raw = (new URLSearchParams(window.location.search).get('subject') || '').trim();
+        var known = ((window.APP && window.APP.allSubjectsList) || []).find(function (s) {
+            return String(s.id).toUpperCase() === raw.toUpperCase();
+        });
+        return known ? String(known.id) : raw.toUpperCase();
+    }
 
     // เปิดแบบเลือกวิชา → วิชาใน URL ; โหมดทุกวิชา → วิชาของหมวดแรกที่รู้จักของข้อนั้น
     function subjectOf(q) {
-        var fromUrl = new URLSearchParams(window.location.search).get('subject');
-        if (fromUrl) return fromUrl.trim();
+        var fromUrl = urlSubject();
+        if (fromUrl) return fromUrl;
         var cats = (window.APP.globalStructure && window.APP.globalStructure.category) || [];
         var ids = [].concat((q && q.category) || []);
         for (var i = 0; i < ids.length; i++) {
@@ -44,7 +54,7 @@
     window.renderLiveCounts = function () {
         var bar = document.getElementById('live-count-bar');
         if (bar) {
-            var current = new URLSearchParams(window.location.search).get('subject') || '';
+            var current = urlSubject();
             var all = rows();
             var mine = all.filter(function (r) { return r.id === current; });
             var top = mine.concat(all.filter(function (r) { return r.id !== current; })).slice(0, TOP_N);
@@ -57,7 +67,6 @@
                 bar.appendChild(document.createTextNode(' คนทำข้อสอบใน 30 นาทีล่าสุด: ' +
                     top.map(function (r) { return r.id + ' ' + r.n + ' คน'; }).join(' · ')));
             }
-            bar.style.display = top.length ? 'block' : 'none';
         }
         document.querySelectorAll('#sp-subject-list [data-subject-id]').forEach(function (btn) {
             var old = btn.querySelector('.live-count-badge');
@@ -66,45 +75,66 @@
             if (!(n > 0)) return;
             var badge = document.createElement('span');
             badge.className = 'live-count-badge';
-            badge.textContent = 'กำลังทำ ' + n + ' คน';
+            badge.textContent = ' กำลังทำ ' + n + ' คน';
             btn.appendChild(badge);
         });
     };
 
+    // ถามเมื่อเห็นตัวเลขอยู่จริงเท่านั้น: แถบอยู่บนจอ หรือ popup เลือกวิชาเปิดอยู่ (ระหว่างทำข้อสอบไม่ถาม)
     function wanted() {
-        if (!window.USE_LIVE_COUNT || document.hidden || inFlight || fails >= MAX_FAILS) return false;
-        return !!document.getElementById('sp-subject-list') || $('.selection-container').is(':visible');
+        return !!window.USE_LIVE_COUNT && !stopped && !inFlight && !document.hidden &&
+            (barOnScreen || !!document.getElementById('sp-subject-list'));
     }
 
+    // เรียกซ้ำได้: ทิ้งเลขที่เก่าเกิน แล้วถามใหม่เฉพาะเมื่อถึงเวลา
     // ไม่ใช้ fetchGAS: ตัวเลขนี้ไม่สำคัญพอให้ retry ซ้อนกินโควต้า execution ของ GAS
     window.refreshLiveCounts = async function () {
-        if (!wanted()) return;
+        if (counts && Date.now() - countsAt > KEEP_MS) { counts = null; window.renderLiveCounts(); }
+        if (!wanted() || Date.now() < nextAt) return;
         inFlight = true;
-        lastFetch = Date.now();
+        var wait = POLL_MS;
         var ctrl = new AbortController();
         var timer = setTimeout(function () { ctrl.abort(); }, TIMEOUT_MS);
         try {
-            var res = await fetch(window.APPSCRIPT_URL + '?action=getLiveCounts&_=' + Date.now(), { redirect: 'follow', signal: ctrl.signal });
+            var res = await fetch(window.APPSCRIPT_URL + '?action=getLiveCounts&_=' + Date.now(), { redirect: 'follow', signal: ctrl.signal, priority: 'low' });
             var data = JSON.parse(await res.text());
-            if (!data || data.result !== 'success' || !data.counts) throw new Error((data && data.message) || 'bad response');
-            counts = data.counts;
-            fails = 0;
+            if (data && data.result === 'success' && data.counts) {
+                counts = data.counts;
+                countsAt = Date.now();
+                fails = 0;
+            } else if (data && data.message === 'not_configured') {
+                stopped = true; // ยังไม่ได้ตั้งค่า GA: เลิกถามจนกว่าจะโหลดหน้าใหม่
+                counts = null;
+            } else if (data && data.message === 'busy') {
+                wait = BUSY_MS; // อีก request กำลังถาม GA อยู่ ไม่ใช่ความล้มเหลว
+            } else {
+                throw new Error((data && data.message) || 'bad response');
+            }
         } catch (e) {
-            counts = null;
-            fails++; // ครบ MAX_FAILS = หยุดถามจนกว่าจะโหลดหน้าใหม่
+            fails++;
+            wait = Math.min(POLL_MS * Math.pow(2, fails), MAX_WAIT_MS); // 4, 8, 10, 10… นาที แล้วกลับมาเองเมื่อ GA หาย
             console.warn('[live-count]', e.message);
         } finally {
             clearTimeout(timer);
             inFlight = false;
         }
+        nextAt = Date.now() + wait;
         window.renderLiveCounts();
     };
 
     $(function () {
-        window.refreshLiveCounts();
-        setInterval(window.refreshLiveCounts, POLL_MS);
-        document.addEventListener('visibilitychange', function () {
-            if (!document.hidden && Date.now() - lastFetch >= POLL_MS) window.refreshLiveCounts();
-        });
+        var bar = document.getElementById('live-count-bar');
+        if (bar && window.USE_LIVE_COUNT) bar.style.display = 'block'; // จองที่ 1 บรรทัดไว้ก่อน เนื้อหาข้างล่างไม่ขยับตอนเลขมา
+        if (bar && typeof IntersectionObserver === 'function') {
+            new IntersectionObserver(function (entries) {
+                barOnScreen = entries[entries.length - 1].isIntersecting;
+                window.refreshLiveCounts();
+            }).observe(bar);
+        } else {
+            barOnScreen = !!bar;
+            window.refreshLiveCounts();
+        }
+        setInterval(window.refreshLiveCounts, TICK_MS);
+        document.addEventListener('visibilitychange', window.refreshLiveCounts);
     });
 })();

@@ -19,6 +19,21 @@
         letter-spacing: -0.01em;
     }
 
+    /* จองความสูง 1 บรรทัดเสมอ + ไม่ขึ้นบรรทัดใหม่: ตัวเลขมาทีหลังแล้วเนื้อหาข้างล่างไม่ขยับ */
+    #live-count-bar {
+        margin: -6px 0 14px;
+        min-height: 1.6em;
+        line-height: 1.6;
+        text-align: left;
+        color: var(--color-text); /* พื้นเป็น surface-2: สี muted จางไปในธีม claude (4.12:1) */
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* --color-primary ของธีม claude จางไปสำหรับตัวหนังสือเล็ก (4.43:1) */
+    [data-theme="claude"] .live-count-badge { color: var(--color-primary-hover); }
+
     .live-count-badge {
         float: right;
         margin-left: 8px;
