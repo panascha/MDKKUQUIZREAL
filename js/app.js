@@ -81,13 +81,26 @@ window.getAllSubjectsList = async function () {
         }
         return cached;
     }
-    const resAllStruct = await window.fetchStructure('');
-    if (resAllStruct && resAllStruct.subjects) {
-        const allSubjects = window.uniqueSubjectsFrom(resAllStruct.subjects);
-        await window.setCacheDB('all_subjects_list_v2', allSubjects);
-        return allSubjects;
+    return window.loadSubjectsList();
+};
+
+// รายชื่อวิชา: sig ตรง (หรือถาม sig ไม่ได้) ⇒ ใช้ของในเครื่อง ; ไม่งั้นดึงใหม่แล้วเก็บ list → sig
+// dv ต้องอ่าน "ก่อน" ดึง list เสมอ: list ใหม่กว่า sig = แค่ดึงซ้ำ, แต่ list เก่ากว่า sig = ค้างจนกว่าจะแก้รอบหน้า
+window.loadSubjectsList = async function (dv) {
+    if (!dv && window.USE_SUPABASE_STRUCTURE) {
+        dv = await window.fetchSupabaseDataVersion().catch(function () { return null; });
     }
-    return null;
+    const sig = dv && dv.structure;
+    const cached = await window.getCacheDB('all_subjects_list_v2');
+    if (cached && (!sig || sig === await window.getCacheDB('sb_struct_sig'))) return cached;
+
+    // api.js เก่าที่ค้างใน cache ของ GitHub Pages ยังไม่มี fetchSubjectsList
+    const res = await (window.fetchSubjectsList ? window.fetchSubjectsList() : window.fetchStructure(''));
+    if (!res || !res.subjects) return null;
+    const list = window.uniqueSubjectsFrom(res.subjects);
+    await window.setCacheDB('all_subjects_list_v2', list);
+    if (sig) await window.setCacheDB('sb_struct_sig', sig);
+    return list;
 };
 
 window._refreshSubjectsIfSigChanged = async function () {
@@ -95,11 +108,8 @@ window._refreshSubjectsIfSigChanged = async function () {
         const dv = await window.fetchSupabaseDataVersion();
         const sig = dv && dv.structure;
         if (!sig || sig === await window.getCacheDB('sb_struct_sig')) return false;
-        const resAllStruct = await window.fetchStructure('');
-        if (!resAllStruct || !resAllStruct.subjects) return false;
-        const fresh = window.uniqueSubjectsFrom(resAllStruct.subjects);
-        await window.setCacheDB('all_subjects_list_v2', fresh);
-        await window.setCacheDB('sb_struct_sig', sig);
+        const fresh = await window.loadSubjectsList(dv);
+        if (!fresh) return false;
         if (window.Swal && Swal.isVisible()) window.fillSubjectPickerList(fresh);
         // re-entry ปลอดภัย: _subjSigCheck ยังไม่ว่าง ⇒ getAllSubjectsList ไม่เริ่มเช็คซ้อน
         await window.populateSubjectSelector(new URLSearchParams(window.location.search).get('subject') || '');
@@ -117,18 +127,15 @@ window.syncStructureSig = async function (dv, subjectParam, cacheKey) {
     if (!sig || window.isUserBusy()) return;
     if (sig === await window.getCacheDB('sb_struct_sig')) return;
 
-    var full = await window.fetchStructure('');
-    if (!full || !full.subjects) return;
-    var scoped = subjectParam ? await window.fetchStructure(subjectParam) : full;
+    var scoped = await window.fetchStructure(subjectParam);
     if (!scoped || !scoped.subjects) return;
 
-    await window.setCacheDB('all_subjects_list_v2', window.uniqueSubjectsFrom(full.subjects));
     var existingCache = await window.getCacheDB(cacheKey);
     if (existingCache) {
         existingCache.structure = scoped;
         await window.setCacheDB(cacheKey, existingCache);
     }
-    await window.setCacheDB('sb_struct_sig', sig);
+    if (!await window.loadSubjectsList(dv)) return;   // เก็บ sig ให้ด้วย ; ล้ม = poll รอบหน้าลองใหม่
 
     window.APP.globalStructure = scoped;
     window.renderAccordionUI(scoped);
@@ -1168,21 +1175,14 @@ window.initApp = async function () {
         //    poll รอบถัดไป (runIncrementalSync) reconcile เอง: Supabase ผ่าน sb_cursor_, GAS ผ่าน getChangedSince
 
         if (!localData) {
-            // ─── T3.6: First Run — ดึง Structure (scoped + full สำหรับ Dropdown) พร้อมกัน แล้วค่อยดึงข้อสอบ ───
+            // ─── T3.6: First Run — ดึง Structure ของวิชานี้ + รายชื่อวิชาสำหรับ Dropdown พร้อมกัน แล้วค่อยดึงข้อสอบ ───
             // Supabase ต้องรู้ก่อนว่าวิชานี้มีหมวดอะไรบ้างถึงจะกรองได้ → structure ต้องมาก่อน questions
             // (เดิมยิงคู่กันแบบ parallel — เสีย 1 round trip เฉพาะรอบแรกที่ยังไม่มี cache)
-            const structFetchPromises = [
-                window.fetchStructure(subjectParam)
-            ];
-            // ดึง Structure ทั้งหมด (ไม่ filter) พร้อมกันเพื่อ populate dropdown — เฉพาะเมื่อมี subject filter
-            if (subjectParam) {
-                structFetchPromises.push(
-                    window.fetchStructure('')
-                );
-            }
-            const structResults = await Promise.all(structFetchPromises);
-            const resStruct = structResults[0];
-            const resAllStruct = structResults[1]; // undefined เมื่อ subjectParam ว่าง (scoped = full ในกรณีนั้น)
+            // รายชื่อวิชาล้ม ไม่ต้องล้มทั้งหน้า: populateSubjectSelector ด้านล่างลองให้อีกรอบ
+            const [resStruct] = await Promise.all([
+                window.fetchStructure(subjectParam),
+                window.loadSubjectsList().catch(err => console.warn('[Init] subjects list failed:', err))
+            ]);
             const resQues = await window.fetchQuestionsForSubject(subjectParam, resStruct);
 
             const newData = {
@@ -1196,20 +1196,6 @@ window.initApp = async function () {
 
             await window.setCacheDB(cacheKey, newData);
             await window.saveLastSyncTime(subjectParam, Date.now());
-
-            // T3.6: แคช subjects list ล่วงหน้า ป้องกัน getStructure ซ้ำใน populateSubjectSelector
-            const subjectsSource = resAllStruct || resStruct;
-            if (subjectsSource && subjectsSource.subjects) {
-                const uniqueSubjs = [];
-                const seen = new Set();
-                subjectsSource.subjects.forEach(s => {
-                    if (s.subjectId && !seen.has(s.subjectId)) {
-                        seen.add(s.subjectId);
-                        uniqueSubjs.push({ id: s.subjectId, name: s.subjectName, year: s.year });
-                    }
-                });
-                await window.setCacheDB('all_subjects_list_v2', uniqueSubjs);
-            }
 
             window.APP.globalStructure = newData.structure;
             window.APP.allQuestions = newData.questions;

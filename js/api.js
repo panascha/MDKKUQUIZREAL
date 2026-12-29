@@ -321,13 +321,15 @@ window.fetchSupabaseQuestionDelta = async function (subjectParam) {
     }
     if (cursor === dv.questions) return null;
 
+    var clean = subjectParam ? String(subjectParam).trim().toUpperCase() : '';
+    // มีวิชา ⇒ ขอแค่ id + หมวดก่อน แล้วค่อยขอเนื้อเต็มเฉพาะข้อของวิชานี้ (delta รวมทุกวิชา เนื้อเต็มหนักกว่าหลายสิบเท่า)
     var rows = await window.sbFetchPaged(
-        'v_questions_delta?select=*&updatedAt=gt.' + encodeURIComponent(cursor) + '&order=updatedAt,questionId'
+        'v_questions_delta?select=' + (clean ? 'questionId,category,deletedAt' : '*')
+        + '&updatedAt=gt.' + encodeURIComponent(cursor) + '&order=updatedAt,questionId'
     );
 
     // กรองเฉพาะวิชานี้: หมวดทับหมวดของวิชา (เกณฑ์เดียวกับ fetchSupabaseQuestionsForSubject)
     // หรือเป็นข้อที่มีอยู่ในเครื่องแล้ว (ย้ายหมวดออก/ถูกลบ ต้องไปถึง merge ด้วย)
-    var clean = subjectParam ? String(subjectParam).trim().toUpperCase() : '';
     var changed = rows;
     if (clean) {
         var catSet = new Set();
@@ -338,8 +340,28 @@ window.fetchSupabaseQuestionDelta = async function (subjectParam) {
         changed = rows.filter(function (q) {
             return have.has(q.questionId) || (q.category || []).some(function (id) { return catSet.has(id); });
         });
+        var live = changed.filter(function (q) { return !q.deletedAt; });
+        var full = await window.fetchSupabaseDeltaRows(live.map(function (q) { return q.questionId; }));
+        changed = changed.filter(function (q) { return q.deletedAt; }).concat(full);
     }
     return { changed: changed, cursor: dv.questions };
+};
+
+// เนื้อเต็มของข้อตาม id — ได้ไม่ครบให้ throw: caller จะไม่เลื่อน cursor แล้ว poll รอบหน้าลองใหม่
+// อ่านจาก v_questions_delta (ไม่ใช่ v_questions) เพราะข้อที่เพิ่งถูกลบระหว่างสองคำขอยังต้องได้ deletedAt กลับมา
+window.fetchSupabaseDeltaRows = async function (ids) {
+    var chunks = window.sbChunkCategoryIds(ids);
+    var out = [];
+    for (var c = 0; c < chunks.length; c++) {
+        var rows = await window.sbFetchPaged(
+            'v_questions_delta?select=*&questionId=in.' + encodeURIComponent('(' + window.sbQuoteList(chunks[c]) + ')') + '&order=questionId'
+        );
+        if (rows.length !== chunks[c].length) {
+            throw new Error('[Supabase] delta ได้ ' + rows.length + ' ข้อ คาด ' + chunks[c].length);
+        }
+        out = out.concat(rows);
+    }
+    return out;
 };
 
 // เรียงตาม questionId แบบรู้จักตัวเลข: CVS_51MCQ1_2 มาก่อน CVS_51MCQ1_10
@@ -350,6 +372,13 @@ window.sortQuestionsNatural = function (rows) {
     return rows.sort(function (a, b) {
         return _sbCollator.compare(String(a.questionId), String(b.questionId));
     });
+};
+
+// ค่าใน ov.{...} / in.(...) ของ PostgREST — ครอบ " เสมอ กันช่องว่าง จุลภาค วงเล็บในชื่อ
+window.sbQuoteList = function (ids) {
+    return ids.map(function (id) {
+        return '"' + String(id).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+    }).join(',');
 };
 
 // ตัด categoryId เป็นก้อนตามความยาว "หลัง encode" ไม่ใช่ตามจำนวนหมวด
@@ -404,9 +433,7 @@ window.fetchSupabaseQuestionsForSubject = async function (subjectParam, structur
     var chunks = window.sbChunkCategoryIds(catIds);
     var byId = new Map();
     for (var c = 0; c < chunks.length; c++) {
-        var literal = '{' + chunks[c].map(function (id) {
-            return '"' + id.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
-        }).join(',') + '}';
+        var literal = '{' + window.sbQuoteList(chunks[c]) + '}';
         // ov. = array overlap ⇒ "ข้อนี้มีหมวดใดหมวดหนึ่งของวิชานี้" = predicate เดียวกับ GAS .some()
         var rows = await window.sbFetchPaged(
             'v_questions?select=*&category=ov.' + encodeURIComponent(literal) + '&order=questionId'
@@ -499,8 +526,26 @@ window.fetchStructure = async function (subjectParam) {
             console.warn('[Supabase] โหลด structure ไม่สำเร็จ ใช้ GAS แทน:', err);
         }
     }
+    return fetchStructureFromGAS(subjectParam);
+};
+
+function fetchStructureFromGAS(subjectParam) {
     return window.fetchGAS(function () {
         return window.APPSCRIPT_URL + '?action=getStructure'
             + (subjectParam ? '&subject=' + subjectParam : '') + '&_=' + Date.now();
     });
+}
+
+// เมนูเลือกวิชาใช้แค่ id/ชื่อ/ปี — ห้ามใช้ fetchStructure('') ซึ่งโหลดหมวดของทุกวิชา (~340 KB) มาทิ้ง
+window.fetchSubjectsList = async function () {
+    if (window.USE_SUPABASE_STRUCTURE) {
+        try {
+            var rows = await window.sbFetchPaged('v_structure?select=Year,SubjectID,SubjectName&order=SheetOrder,SubjectID,AccordionGroup');
+            if (!rows.length) throw new Error('[Supabase] v_structure ว่าง');
+            return { subjects: rows.map(function (s) { return { year: s.Year, subjectId: s.SubjectID, subjectName: s.SubjectName }; }) };
+        } catch (err) {
+            console.warn('[Supabase] โหลดรายชื่อวิชาไม่สำเร็จ ใช้ GAS แทน:', err);
+        }
+    }
+    return fetchStructureFromGAS('');
 };

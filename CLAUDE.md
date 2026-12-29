@@ -77,13 +77,14 @@ Image URLs from Google Drive are transformed via `window.transformUrl()` to use 
 - **Never intercept GAS requests in the service worker** — it explicitly passes through `script.google.com` calls.
 - **`///` is the data delimiter** for multi-value fields — never use commas or pipes inside question data.
 - **Session token**: 30-day GAS-issued token system. `localStorage['mdkku_session_token']` holds a 64-char token. `window.EDIT_SESSION.sessionToken` holds it in memory. `logoutEditMode()` calls GAS `deleteSession` to revoke it server-side. All edit-modal API calls send `sessionToken`, not `googleIdToken`.
+- **Supabase egress** (5 GB/month on the free plan): never add a read that covers all subjects when one is enough. The subject menu uses `loadSubjectsList()`, not `fetchStructure('')`; the question delta asks for ids first and full rows only for the open subject. `node tools/egress-test.cjs --measure` prints the bytes per visit.
 - **IndexedDB cache key pattern**: `session_state_<subjectParam>`, `all_subjects_list_v2`, question data keyed by subject.
 - **Analytics is batched, not per-event** — `logUserActivity` (old per-event endpoint) no longer exists on the backend; all analytics goes through the `activityBuffer` → `batchLog` path in `js/api.js`.
 - **Every user-visible change MUST get a `js/changelog.js` entry** — add a new object at the TOP of `window.CHANGELOG` with `version` (must equal the new `CACHE_NAME` in `service-worker.js` minus the `mdkkuquiz-` prefix, e.g. `'v3.2.1'`), `date`, and Thai-language `new[]`/`fixed[]` bullets, and bump `CACHE_NAME` in the same commit. Internal-only changes still bump `CACHE_NAME` but skip the changelog entry (update prompt then shows the fallback text).
 
 ## Checks
 
-`node tools/check.cjs` (syntax, missing files, SRI, `STATIC_ASSETS`, changelog version) needs nothing installed. `node tools/hooks-test.cjs` tests the hook registry. `tools/safe-html-test.cjs` (filter bypasses + fuzz) and `tools/page-test.cjs` (real page functions in jsdom) need jsdom/jquery, see their headers. GitHub Actions (`.github/workflows/check.yml`) runs all of them on every push; it does not block the Pages deploy.
+`node tools/check.cjs` (syntax, missing files, SRI, `STATIC_ASSETS`, changelog version) needs nothing installed. `node tools/hooks-test.cjs` tests the hook registry. `tools/safe-html-test.cjs` (filter bypasses + fuzz), `tools/page-test.cjs` (real page functions in jsdom) and `tools/egress-test.cjs` (load and sync against a fake Supabase, counts bytes) need jsdom/jquery, see their headers. GitHub Actions (`.github/workflows/check.yml`) runs all of them on every push; it does not block the Pages deploy.
 
 ## Known Open Issues (this repo)
 
